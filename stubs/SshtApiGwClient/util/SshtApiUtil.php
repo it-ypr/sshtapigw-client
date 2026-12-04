@@ -3,7 +3,10 @@
 namespace common\services\SshtApiGwClient\util;
 
 use Carbon\Carbon;
+use common\services\SshtApiGwClient\mapping\SshtApiQueryMapping;
+use InvalidArgumentException;
 use Jstewmc\Rtf\Document;
+use RuntimeException;
 use Yii;
 
 class SshtApiUtil
@@ -209,6 +212,12 @@ class SshtApiUtil
     // 'RACIKAN POT KOSMETIK', 'Z2020175', '35003',
     // 'RACIKAN BOTOL', 'Z2021089', '35528',
     // 'RACIKAN SALEP/KRIM', 'LD0616', '35529'
+    //
+    // LD0628 - [ND] RACIKAN PUYER
+    // LD0629 - [D] RACIKAN PUYER
+    // LD0630 - [ND] RACIKAN CAPSUL
+    // LD0631 - [D] RACIKAN CAPSUL
+
     $shellCodes = [
       'LD0604',
       'LD0605',
@@ -217,12 +226,18 @@ class SshtApiUtil
       'Z2020175',
       'Z2021089',
       'LD0616',
+      'LD0628',
+      'LD0629',
+      'LD0630',
+      'LD0631',
     ];
 
     // bungkus atau cangkang untuk obat racik non-dtd "EP"
     $shellCodesNonDtd = [
       'LD0614', // RACIKAN DRANK
       'Z2020175', // RACIKAN POT KOSMETIK
+      'LD0628', // [ND] RACIKAN PUYER
+      'LD0630', // [ND] RACIKAN CAPSUL
     ];
 
     /*
@@ -611,62 +626,106 @@ class SshtApiUtil
       );
     }
 
-    $kfa_bza = json_decode($ingredientMedSimrs['kfa_bza'], true);
+    $kfa_bza = json_decode($ingredientMedSimrs['kfa_bza'] ?? [], true);
+    $kfa_form = json_decode($shellMed['kfa_form'] ?? [], true);
     // print_r($kfa_bza);
+
+    $ingredientBZA = [];
 
     // generateIngredientDtd (MedicationRequest)
     if ($medicationResource == 'medication-request') {
       // asumsi mapping dilakukan dengan benar,
       // obat racikan dtd biasanya komposisi tepat 1 active ingredient di bza
-      $activeIngredient = (array) $kfa_bza[0];
+      // $activeIngredient = (array) $kfa_bza[0];
 
       // print_r("masuk if generateIngredientDtd medication-request");
       // print_r($activeIngredient["kekuatan_zat_aktif"]);
       // exit;
+      foreach ($kfa_bza as $row) {
 
-      $sediaan = self::parseMedicationActiveIngredient(
-        $activeIngredient["kekuatan_zat_aktif"],
-        $ingredientMedSimrs["kfa_form"]
-      );
+        // print_r("\nmasuk loop med-req: \n");
+        // print_r($kfa_bza);
+        // print_r($row);
 
-      $kekuatanZatAktif = self::hitungKandunganMedicationIngredient(
-        total: (float) $itemIngredient['jumlah'],
-        sediaan: (float) $sediaan["numerator"]["value"],
-        jumlahDispense: (float) $shellMed['jumlah']
-      );
+        $genIngredientPerKomposisi = self::parseMedicationActiveIngredient(
+          text: $row['kekuatan_zat_aktif'],
+          kfa_form_name: $kfa_form['name']
+        );
 
-      if (!$kekuatanZatAktif["success"]) {
-        return $kekuatanZatAktif;
+        $kekuatanZatAktifPerKomposisi = self::hitungKandunganMedicationIngredient(
+          total: (float) $itemIngredient['jumlah'],
+          sediaan: (float) $genIngredientPerKomposisi["numerator"]["value"],
+          jumlahDispense: (float) $shellMed['jumlah']
+        );
+
+        if (!$kekuatanZatAktifPerKomposisi["success"]) {
+          return $kekuatanZatAktifPerKomposisi;
+        }
+
+        $ingredientBZA[] = [
+          'coding_code' => $row['kfa_code'],
+          'coding_display' => $row['zat_aktif'],
+          // 'active' => , // bisa diset default..
+
+          // 'kfa_bza' => $ingredientMedSimrs['kfa_bza'],
+
+          // 'strength_nemunerator_value' => $genIngredientPerKomposisi['numerator']['value'],
+          'strength_nemunerator_value' => $kekuatanZatAktifPerKomposisi['data'],
+          'strength_nemunerator_code' => $genIngredientPerKomposisi['numerator']['code'],
+          'strength_nemunerator_system' => $genIngredientPerKomposisi['numerator']['system'],
+          'strength_denominator_value' => $genIngredientPerKomposisi['denominator']['value'],
+          'strength_denominator_code' => $genIngredientPerKomposisi['denominator']['code'], // tambah kolom untuk simpan drug_form unit_code untuk shellMed (cangkangObt)
+          'strength_denominator_system' => $genIngredientPerKomposisi['denominator']['system'], // tambah kolom untuk simpan drug_form unit_system untuk shellMed (cangkangObt)
+          'strength_denominator_unit' => $genIngredientPerKomposisi['denominator']['unit'] ?? $genIngredientPerKomposisi['denominator']['code'], // tambah kolom untuk simpan drug_from unit_display untuk shellMed (cangkangObt)
+        ];
+        //end of bza per komposisi
       }
 
-      $kekuatanZatAktifDenom = $sediaan['denominator'];
+      $ingredients = $ingredientBZA;
 
-      $ingredients = [
-        // 'coding_code' => $ingredientMedSimrs['kfa_code'],
-        // 'coding_display' => $ingredientMedSimrs['kfa_display'],
+      // $sediaan = self::parseMedicationActiveIngredient(
+      //   $activeIngredient["kekuatan_zat_aktif"],
+      //   $ingredientMedSimrs["kfa_form"]
+      // );
 
-        'coding_code' => $activeIngredient['kfa_code'],
-        'coding_display' => $activeIngredient['zat_aktif'],
+      // $kekuatanZatAktif = self::hitungKandunganMedicationIngredient(
+      //   total: (float) $itemIngredient['jumlah'],
+      //   sediaan: (float) $sediaan["numerator"]["value"],
+      //   jumlahDispense: (float) $shellMed['jumlah']
+      // );
+      //
+      // if (!$kekuatanZatAktif["success"]) {
+      //   return $kekuatanZatAktif;
+      // }
 
-        // 'active' => , // bisa diset default..
-
-        'kfa_bza' => $kfa_bza,
-
-        'strength_nemunerator_value' => $kekuatanZatAktif["data"],
-        'strength_nemunerator_code' => '', // tambah kolom untuk simpan drug_form unit_code
-        'strength_nemunerator_system' => '', // tambah kolom untuk simpan drug_form unit_system
-        // 'strength_denominator_value' => $shellMed['jumlah'],
-        'strength_denominator_value' => $kekuatanZatAktifDenom["value"],
-        'strength_denominator_code' => '', // tambah kolom untuk simpan drug_form unit_code untuk shellMed (cangkangObt)
-        'strength_denominator_system' => '', // tambah kolom untuk simpan drug_form unit_system untuk shellMed (cangkangObt)
-        'strength_denominator_unit' => '', // tambah kolom untuk simpan drug_from unit_display untuk shellMed (cangkangObt)
-      ];
+      // $kekuatanZatAktifDenom = $sediaan['denominator'];
+      //
+      // $ingredients = [
+      //   // 'coding_code' => $ingredientMedSimrs['kfa_code'],
+      //   // 'coding_display' => $ingredientMedSimrs['kfa_display'],
+      //
+      //   'coding_code' => $activeIngredient['kfa_code'],
+      //   'coding_display' => $activeIngredient['zat_aktif'],
+      //
+      //   // 'active' => , // bisa diset default..
+      //
+      //   'kfa_bza' => $kfa_bza,
+      //
+      //   'strength_nemunerator_value' => $kekuatanZatAktif["data"],
+      //   'strength_nemunerator_code' => '', // tambah kolom untuk simpan drug_form unit_code
+      //   'strength_nemunerator_system' => '', // tambah kolom untuk simpan drug_form unit_system
+      //   // 'strength_denominator_value' => $shellMed['jumlah'],
+      //   'strength_denominator_value' => $kekuatanZatAktifDenom["value"],
+      //   'strength_denominator_code' => '', // tambah kolom untuk simpan drug_form unit_code untuk shellMed (cangkangObt)
+      //   'strength_denominator_system' => '', // tambah kolom untuk simpan drug_form unit_system untuk shellMed (cangkangObt)
+      //   'strength_denominator_unit' => '', // tambah kolom untuk simpan drug_from unit_display untuk shellMed (cangkangObt)
+      // ];
 
       // flag medication (medication-dispense)
     } elseif ($medicationResource == 'medication-dispense') {
       // asumsi mapping dilakukan dengan benar,
       // obat racikan dtd biasanya komposisi tepat 1 active ingredient di bza
-      $activeIngredient = $kfa_bza[0];
+      // $activeIngredient = $kfa_bza[0];
 
       // $sediaan = self::parseMedicationActiveIngredient($activeIngredient["kekuatan_zat_aktif"], $ingredientMedSimrs["kfa_form"]);
 
@@ -748,10 +807,10 @@ class SshtApiUtil
         'strength_nemunerator_value' => $genIngredientKfa['numerator']['value'],
         'strength_nemunerator_code' => $genIngredientKfa['numerator']['code'],
         'strength_nemunerator_system' => $genIngredientKfa['numerator']['system'],
-        'strength_denominator_value' => $genIngredientKfa['denominator']->value,
-        'strength_denominator_code' => $genIngredientKfa['denominator']->code, // tambah kolom untuk simpan drug_form unit_code untuk shellMed (cangkangObt)
-        'strength_denominator_system' => $genIngredientKfa['denominator']->system, // tambah kolom untuk simpan drug_form unit_system untuk shellMed (cangkangObt)
-        'strength_denominator_unit' => $genIngredientKfa['denominator']->unit ?? $genIngredientKfa['denominator']->code, // tambah kolom untuk simpan drug_from unit_display untuk shellMed (cangkangObt)
+        'strength_denominator_value' => $genIngredientKfa['denominator']['value'],
+        'strength_denominator_code' => $genIngredientKfa['denominator']['code'], // tambah kolom untuk simpan drug_form unit_code untuk shellMed (cangkangObt)
+        'strength_denominator_system' => $genIngredientKfa['denominator']['system'], // tambah kolom untuk simpan drug_form unit_system untuk shellMed (cangkangObt)
+        'strength_denominator_unit' => $genIngredientKfa['denominator']['unit'] ?? $genIngredientKfa['denominator']['code'], // tambah kolom untuk simpan drug_from unit_display untuk shellMed (cangkangObt)
       ];
     }
 
@@ -962,7 +1021,9 @@ class SshtApiUtil
     // var_dump((float) $sediaan);
     // var_dump((float) $jumlahDispense);
 
-    $kekuatan_satu_shell = ($total * $sediaan) / $jumlahDispense;
+    // $kekuatan_satu_shell = ($total * $sediaan) / $jumlahDispense;
+    // pembulatan 3 desial 
+    $kekuatan_satu_shell = round((($total * $sediaan) / $jumlahDispense), 3);
 
     return [
       "success" => true,
@@ -970,5 +1031,20 @@ class SshtApiUtil
       "data" => $kekuatan_satu_shell,
       "message" => "ok"
     ];
+  }
+
+  public static function flattenArray($array)
+  {
+    $result = [];
+
+    foreach ($array as $value) {
+      if (isset($value['coding_code'])) {
+        $result[] = $value;
+      } elseif (is_array($value)) {
+        $result = array_merge($result, self::flattenArray($value));
+      }
+    }
+
+    return $result;
   }
 }

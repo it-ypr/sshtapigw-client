@@ -639,6 +639,258 @@ class SshtApiClientTestQueryController extends Controller
     print_r($payloadMedicationDispense);
   }
 
+  /**
+   * Run:
+   * php yii ssht-test-query/medication-ralan2 2026-10-01 311957
+   */
+  public static function actionMedicationRalan2(
+    string $tgl_param,
+    string $rm
+  ) {
+    $dataObat = SshtApiQueryMapping::queryMedicationRalan(
+      $tgl_param,
+      $rm
+    );
+
+    if (empty($dataObat)) {
+      echo "Data tidak ditemukan untuk tanggal {$tgl_param}\n";
+      return;
+    }
+
+    echo "\n========== DATA MENTAH ==========\n";
+    echo "Jumlah: " . count($dataObat) . "\n";
+    print_r($dataObat);
+
+    $grouped = SshtApiUtil::groupMedicationRows($dataObat);
+
+    echo "\n========== HASIL GROUPING ==========\n";
+    echo "Jumlah MedicationRequest: "
+      . count($grouped['items']) . "\n";
+
+    foreach ($grouped['items'] as $i => $item) {
+      echo "\n--- ITEM " . ($i + 1) . " ---\n";
+      echo "Type: " . $item['type'] . "\n";
+      echo "Identifier: "
+        . $item['identifier_noresep_index'] . "\n";
+
+      if ($item['type'] === 'NC') {
+        echo "Nama: "
+          . ($item['row']['nama'] ?? '-') . "\n";
+
+        echo "Kode: "
+          . ($item['row']['kode_brg'] ?? '-') . "\n";
+
+        echo "Jumlah: "
+          . ($item['row']['jumlah'] ?? '-') . "\n";
+      } else {
+        echo "Header: "
+          . ($item['header']['nama'] ?? '-') . "\n";
+
+        echo "Kode: "
+          . ($item['header']['kode_brg'] ?? '-') . "\n";
+
+        echo "Jumlah: "
+          . ($item['header']['jumlah'] ?? '-') . "\n";
+
+        echo "Komposisi: "
+          . count($item['ingredients']) . " bahan\n";
+
+        foreach ($item['ingredients'] as $ingredient) {
+          echo "  - "
+            . ($ingredient['nama'] ?? '-') . " | "
+            . ($ingredient['kode_brg'] ?? '-') . " | "
+            . ($ingredient['jumlah'] ?? '-') . "\n";
+        }
+      }
+    }
+
+    echo "\n========== UNCLASSIFIED ==========\n";
+    print_r($grouped['unclassified']);
+
+    echo "\n========== Print Grouped ==========\n";
+    print_r($grouped);
+
+
+
+    echo "\n========== Payload ==========\n";
+
+    if (empty($grouped['items'])) {
+      print_r("empty data..");
+      return;
+    }
+
+    // INISIALISASI DI LUAR FOREACH
+    $payloadMedication = [];
+    $payloadMedicationDispense = [];
+
+    foreach ($grouped['items'] as $key => $obt) {
+
+      $medType = $obt['type'];
+
+      // Penampung ingredient per item obat
+      $ingredientRequest = [];
+      $ingredientDispense = [];
+
+      // ==========================================
+      // RACIKAN NON-DTD
+      // ==========================================
+      if ($medType === 'RACIKAN NON-DTD') {
+
+        foreach ($obt['ingredients'] as $ingKey => $ingSource) {
+
+          $ingredient = SshtApiUtil::generateIngredientNonDtd(
+            shellMed: $obt['header'],
+            itemIngredient: $ingSource
+          );
+
+          $ingredientRequest[] = $ingredient;
+          $ingredientDispense[] = $ingredient;
+        }
+
+        $shellMed = $obt['header'];
+
+        $medicationType = 'EP';
+      }
+
+      // ==========================================
+      // RACIKAN DTD
+      // ==========================================
+      elseif ($medType === 'RACIKAN DTD') {
+
+        foreach ($obt['ingredients'] as $ingKey => $ingSource) {
+
+          // MedicationRequest
+          $genIngredientDtdRequest =
+            SshtApiUtil::generateIngredientDtd(
+              medicationResource: 'medication-request',
+              shellMed: $obt['header'],
+              itemIngredient: $ingSource
+            );
+
+          // MedicationDispense
+          $genIngredientDtdDispense =
+            SshtApiUtil::generateIngredientDtd(
+              medicationResource: 'medication-dispense',
+              shellMed: $obt['header'],
+              itemIngredient: $ingSource
+            );
+
+          // Simpan SEMUA ingredient
+          if ($genIngredientDtdRequest !== null) {
+            $ingredientRequest[] = $genIngredientDtdRequest;
+          }
+
+          if ($genIngredientDtdDispense !== null) {
+            $ingredientDispense[] = $genIngredientDtdDispense;
+          }
+        }
+
+        $shellMed = $obt['header'];
+
+        $medicationType = 'SD';
+      }
+
+      // ==========================================
+      // NON RACIKAN (NC)
+      // ==========================================
+      elseif ($medType === 'NC') {
+
+        $shellMed = $obt['row'];
+
+        $ingredient = SshtApiUtil::generateIngredientNC(
+          shellMed: false,
+          itemIngredient: $obt['row']
+        );
+
+        // generateIngredientNC menghasilkan array
+        // berisi ingredient berdasarkan BZA.
+        $ingredientRequest = $ingredient ?? [];
+        $ingredientDispense = $ingredient ?? [];
+
+        $medicationType = 'NC';
+      } else {
+
+        echo "Unclassified medication type: {$medType}\n";
+        continue;
+      }
+
+      // ==========================================
+      // BASE PAYLOAD
+      // ==========================================
+
+      $basePayload = [
+        'encounter_idIHS' => '',
+
+        'patient_idIHS' => '',
+        'patient_nama' => '',
+        'rm' => '',
+        'dok' => '',
+        'practition_idIHS' => '',
+        'practition_nama' => '',
+
+        'inprogress_end' => '',
+
+        'identifier_noresep' => $obt['identifier_noresep'],
+        'identifier_noresep_index' => $obt['identifier_noresep_index'],
+
+        'local_id' => $shellMed["kode_brg"],
+
+        'kfa_form' => '',
+        'kfa_form.code' => '',
+        'kfa_form.name' => '',
+
+        'kfa_route' => '',
+        'kfa_route.code' => '',
+        'kfa_route.name' => '',
+
+        'jumlah' => $shellMed['jumlah'],
+        'kali' => $shellMed['kali'],
+        'hari' => $shellMed['hari'],
+        'aturanpakai' => SshtApiUtil::genAturanPakaiObat(
+          kali: $shellMed['kali'],
+          hari: $shellMed['hari'],
+          sediaan: $shellMed['sediaan'],
+          waktu: $shellMed['waktu'],
+        ),
+
+        'medication_type' => $medicationType,
+        'medication_category' => 'community',
+      ];
+
+      // ==========================================
+      // MEDICATION REQUEST
+      // ==========================================
+
+      $payloadMedication[$key] = array_merge(
+        $basePayload,
+        [
+          'ingredient' => SshtApiUtil::flattenArray($ingredientRequest),
+        ]
+      );
+
+      // ==========================================
+      // MEDICATION DISPENSE
+      // ==========================================
+
+      $payloadMedicationDispense[$key] = array_merge(
+        $basePayload,
+        [
+          'ingredient' => $ingredientDispense,
+        ]
+      );
+    }
+
+    // ==========================================
+    // PRINT HASIL DI LUAR FOREACH
+    // ==========================================
+
+    echo "\n=== payload medication-request ===\n";
+    print_r($payloadMedication);
+
+    echo "\n=== payload medication-dispense ===\n";
+    print_r($payloadMedicationDispense);
+  }
+
   // /**
   //  * Run: php yii ssht-test-query/medication-ralan 2025-05-01 rm
   //  */
