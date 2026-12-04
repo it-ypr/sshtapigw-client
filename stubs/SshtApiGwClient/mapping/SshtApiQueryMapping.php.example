@@ -385,7 +385,7 @@ class SshtApiQueryMapping implements SshtApiQueryRepository
           'rd_order_poli.tanggal' => $tgl_param,
           // 'rd_order_poli.kode' => ['01201', '01202'], // config sini untuk add/exclude rd_daftar_periksa.kode
           // 'rd_biodata.noregis' => '',
-          'rd_biodata.asal' => 'UGD',
+          'rd_biodata.asal' => 'IGD',
           'rd_biodata.ondelete' => 0,
           'rd_daftar_periksa.kondisi' => 1
         ])
