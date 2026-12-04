@@ -134,10 +134,51 @@ class SshtConditionService
     }
   }
 
+  // /**
+  //  * Parse ICD codes dari format SIMRS.
+  //  *
+  //  * @param string|null $icdCodes
+  //  * @return array<int, array{code:string, display:string}>
+  //  */
+  // private function parseIcdCodes(?string $rawCodes): array
+  // {
+  //   if (empty($rawCodes))
+  //     return [];
+  //
+  //   $mapping = [
+  //     "R50.0" => "R50",
+  //     // "A01.0" => "A01",
+  //     // "Z00.0" => "Z00",
+  //   ];
+  //
+  //   $codes = explode(';', $rawCodes);
+  //   $normalizedCodes = [];
+  //
+  //   foreach ($codes as $c) {
+  //     $clean = trim(preg_replace('/[^a-zA-Z0-9.]/', '', $c));
+  //     if (!$clean)
+  //       continue;
+  //
+  //     if (isset($mapping[$clean])) {
+  //       $clean = $mapping[$clean];
+  //     }
+  //     $normalizedCodes[] = $clean;
+  //   }
+  //
+  //   $uniqueCodes = array_unique($normalizedCodes);
+  //
+  //   // Query menggunakan database terminologi
+  //   return (new Query())
+  //     ->select(['icd10_code as code', 'icd10_en as display'])
+  //     ->from('icd10')
+  //     ->where(['icd10_code' => $uniqueCodes])
+  //     ->all(Yii::$app->dbsshtterminologi);
+  // }
+
   /**
    * Parse ICD codes dari format SIMRS.
    *
-   * @param string|null $icdCodes
+   * @param string|null $rawCodes
    * @return array<int, array{code:string, display:string}>
    */
   private function parseIcdCodes(?string $rawCodes): array
@@ -147,8 +188,6 @@ class SshtConditionService
 
     $mapping = [
       "R50.0" => "R50",
-      // "A01.0" => "A01",
-      // "Z00.0" => "Z00",
     ];
 
     $codes = explode(';', $rawCodes);
@@ -156,23 +195,47 @@ class SshtConditionService
 
     foreach ($codes as $c) {
       $clean = trim(preg_replace('/[^a-zA-Z0-9.]/', '', $c));
+
       if (!$clean)
         continue;
 
       if (isset($mapping[$clean])) {
         $clean = $mapping[$clean];
       }
+
       $normalizedCodes[] = $clean;
     }
 
-    $uniqueCodes = array_unique($normalizedCodes);
+    // Fix bug sorting abjad
+    $uniqueCodes = array_values(array_unique($normalizedCodes));
 
-    // Query menggunakan database terminologi
-    return (new Query())
+    if (empty($uniqueCodes))
+      return [];
+
+    // Query database
+    $results = (new Query())
       ->select(['icd10_code as code', 'icd10_en as display'])
       ->from('icd10')
       ->where(['icd10_code' => $uniqueCodes])
       ->all(Yii::$app->dbsshtterminologi);
+
+    // Mapping hasil query berdasarkan kode ICD terminology
+    $resultMap = [];
+
+    foreach ($results as $row) {
+      $resultMap[$row['code']] = $row;
+    }
+
+    // Susun sesuai urutan input awalnyA
+    $orderedResults = [];
+
+    foreach ($uniqueCodes as $code) {
+      if (isset($resultMap[$code])) {
+        $orderedResults[] = $resultMap[$code];
+      }
+    }
+
+    return $orderedResults;
   }
 
 
