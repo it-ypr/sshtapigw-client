@@ -568,8 +568,8 @@ class SshtApiUtil
     array $itemIngredient
   ) {
 
-    print_r($shellMed);
-    print_r($itemIngredient);
+    // print_r($shellMed);
+    // print_r($itemIngredient);
 
     $ingredientMedSimrs = SshtApiQueryMapping::getRefObatByLocalId($itemIngredient['id_local']);
 
@@ -626,7 +626,12 @@ class SshtApiUtil
       );
     }
 
+    // bza per komposisi
     $kfa_bza = json_decode($ingredientMedSimrs['kfa_bza'] ?? [], true);
+
+    $kfa_form_komposisi = json_decode($ingredientMedSimrs['kfa_form'] ?? [], true);
+
+    // shell form
     $kfa_form = json_decode($shellMed['kfa_form'] ?? [], true);
     // print_r($kfa_bza);
 
@@ -739,6 +744,12 @@ class SshtApiUtil
       //   return $kekuatanZatAktif;
       // }
 
+
+      // nemu 
+      $sediaanItem = (array) self::denominatorActiveIngredient($kfa_form_komposisi["name"], $itemIngredient["jumlah"]);
+      // denom
+      $sediaanShellMed = (array) self::denominatorActiveIngredient($kfa_form["name"], $shellMed["jumlah"]);
+
       $ingredients = [
         'coding_code' => $ingredientMedSimrs['kfa_code'],
         'coding_display' => $ingredientMedSimrs['kfa_display'],
@@ -747,12 +758,15 @@ class SshtApiUtil
         'kfa_bza' => $kfa_bza,
 
         'strength_nemunerator_value' => $itemIngredient["jumlah"],
-        'strength_nemunerator_code' => '', // tambah kolom untuk simpan drug_form unit_code
-        'strength_nemunerator_system' => '', // tambah kolom untuk simpan drug_form unit_system
+        'strength_nemunerator_code' => $sediaanItem["code"], // tambah kolom untuk simpan drug_form unit_code
+        'strength_nemunerator_system' => $sediaanItem["system"], // tambah kolom untuk simpan drug_form unit_system
         'strength_denominator_value' => $shellMed['jumlah'],
-        'strength_denominator_code' => '', // tambah kolom untuk simpan drug_form unit_code untuk shellMed (cangkangObt)
-        'strength_denominator_system' => '', // tambah kolom untuk simpan drug_form unit_system untuk shellMed (cangkangObt)
-        'strength_denominator_unit' => '', // tambah kolom untuk simpan drug_from unit_display untuk shellMed (cangkangObt)
+        'strength_denominator_code' => $sediaanShellMed["code"], // tambah kolom untuk simpan drug_form unit_code untuk shellMed (cangkangObt)
+        'strength_denominator_system' => $sediaanShellMed["system"], // tambah kolom untuk simpan drug_form unit_system untuk shellMed (cangkangObt)
+        'strength_denominator_unit' => isset($sediaanShellMed["unit"])
+          ? $sediaanShellMed["unit"]
+          : $sediaanShellMed["code"],
+        // tambah kolom untuk simpan drug_from unit_display untuk shellMed (cangkangObt)
       ];
       // else {
       //   return 
@@ -778,8 +792,8 @@ class SshtApiUtil
       return;
     }
 
-    print_r("\n");
-    print_r($ingredientMedSimrs);
+    // print_r("\n");
+    // print_r($ingredientMedSimrs);
 
     $bza = json_decode($ingredientMedSimrs['kfa_bza'] ?? [], true);
     $kfa_form = json_decode($ingredientMedSimrs['kfa_form'] ?? [], true);
@@ -1033,15 +1047,37 @@ class SshtApiUtil
     ];
   }
 
-  public static function flattenArray($array)
+  // public static function flattenArray($array)
+  // {
+  //   $result = [];
+  //
+  //   foreach ($array as $value) {
+  //     if (isset($value['coding_code'])) {
+  //       $result[] = $value;
+  //     } elseif (is_array($value)) {
+  //       $result = array_merge($result, self::flattenArray($value));
+  //     }
+  //   }
+  //
+  //   return $result;
+  // }
+
+
+  public static function flattenArray(array $array, ?string $key = null): array
   {
     $result = [];
 
     foreach ($array as $value) {
-      if (isset($value['coding_code'])) {
+      if (!is_array($value)) {
+        continue;
+      }
+
+      if ($key === null || array_key_exists($key, $value)) {
         $result[] = $value;
-      } elseif (is_array($value)) {
-        $result = array_merge($result, self::flattenArray($value));
+      } else {
+        foreach (self::flattenArray($value, $key) as $item) {
+          $result[] = $item;
+        }
       }
     }
 

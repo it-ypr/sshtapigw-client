@@ -206,6 +206,146 @@ class SshtApiClientTestQueryController extends Controller
   }
 
   /**
+   * Run: php yii ssht-test-query/service-request-radio-ugd 2025-05-01
+   */
+  public static function actionServiceRequestRadioUgd($tgl_param)
+  {
+    $class = 'EMER';
+    $dbLocal = Yii::$app->sshtAPIdb;
+
+    echo "--- TASK SSHT ServiceRequest Radio (UGD): [{$tgl_param}] ---\n";
+
+    try {
+      // 1. Ambil data encounter dari DB Lokal
+      $encounters = (new Query())
+        ->select([
+          'idIHS',
+          'subject_rm',
+          'subject_idIHS',
+          'practition_idIHS',
+          'inprogress_start',
+          'class',
+        ])
+        ->from('ssht_encounter')
+        ->where([
+          'CAST(inprogress_start AS DATE)' => $tgl_param,
+        ])
+        ->andWhere([
+          'class' => $class,
+        ])
+        ->all($dbLocal);
+
+      if (empty($encounters)) {
+        echo "\n[!] Tydac ada data encounter tanggal {$tgl_param}\n";
+
+        return;
+      }
+
+      $totalCount = [];
+
+      foreach ($encounters as $key => $enc) {
+        $rm = $enc['subject_rm'];
+
+        // 2. Cari detail order radiologi di SIMRS
+        $simrs = SshtApiQueryMapping::queryServiceRequestSimrsRadio(
+          'EMER',
+          $rm,
+          $tgl_param
+        );
+
+        if (!$simrs) {
+          echo "\n[-] SKIP: RM {$rm} tydac ada order radiologi\n";
+
+          continue;
+        }
+
+        // 3. Guard duplicate ServiceRequest UGD
+        $hourStart = date(
+          'Y-m-d H:00:00',
+          strtotime($enc['inprogress_start'])
+        );
+
+        $hourEnd = date(
+          'Y-m-d H:00:00',
+          strtotime(
+            $enc['inprogress_start'] . ' +1 hour'
+          )
+        );
+
+        $duplicateServiceRequestRadioUgd =
+          $dbLocal->createCommand("
+            SELECT ssht_servicerequest.servicerequest_idIHS
+            FROM ssht_servicerequest
+            LEFT JOIN ssht_encounter on ssht_servicerequest.encounter_idIHS = ssht_encounter.idIHS 
+            WHERE patient_idIHS = :subject_idIHS
+              AND ssht_servicerequest.encounter_idIHS = :encounter_idIHS
+              AND ssht_servicerequest.petugas_idIHS = :petugas_idIHS
+              AND ssht_servicerequest.dokter_request_idIHS = :dokter_request_idIHS
+              AND ssht_servicerequest.code = :loinc_code
+              AND ssht_servicerequest.category_display = 'Imaging'
+              AND ssht_servicerequest.acsn = :acsn
+              AND ssht_servicerequest.date >= :hour_start
+              AND ssht_servicerequest.date < :hour_end
+              AND ssht_encounter.class = 'EMER'
+            LIMIT 1
+          ")
+          ->bindValues([
+            ':subject_idIHS' => $enc['subject_idIHS'] ?? null,
+
+            ':encounter_idIHS' => $enc['idIHS'],
+
+            ':petugas_idIHS' => $simrs['petugas_ihs'] ?? null,
+
+            ':dokter_request_idIHS' => $enc['practition_idIHS'] ?? null,
+
+            ':loinc_code' => $simrs['loinc'] ?? null,
+
+            ':acsn' => $simrs['noradio'],
+
+            ':hour_start' => $hourStart,
+
+            ':hour_end' => $hourEnd,
+          ])
+          ->queryScalar();
+
+        if ($duplicateServiceRequestRadioUgd) {
+          echo "\nSKIPPED "
+            . "(DUPLICATE ServiceRequest Radio - UGD)";
+
+          echo " [IHS: {$duplicateServiceRequestRadioUgd}]";
+
+          echo " [{$hourStart}]\n";
+
+          continue;
+        }
+
+        // 4. Persiapkan payload
+        $payload = [
+          'noradio' => $simrs['noradio'],
+          'tagging' => $simrs['kode'],
+          'loinc' => $simrs['loinc'] ?? '',
+          'category' => 'radio',
+          'reason' => $simrs['indikasi']
+            ?? 'Permintaan Radiologi',
+          'encounter_idIHS' => $enc['idIHS'],
+          'dokter' => trim($simrs['dkirim']),
+          'rm' => $rm,
+          'petugas_idIHS' => $simrs['petugas_ihs'] ?? '',
+          'petugas_nama' => trim($simrs['nm_user'] ?? ''),
+        ];
+
+        echo json_encode($payload, true);
+
+        $totalCount[$key] = $payload;
+      }
+
+      echo "\nJumlah data ditemukan: " . count($totalCount) . "\n";
+    } catch (Exception $e) {
+      echo "[CRITICAL] " . $e->getMessage() . "\n";
+    }
+  }
+
+  /**
    * Run: php yii ssht-test-query/service-request-radio-ranap 2025-05-01
    */
   public static function actionServiceRequestRadioRanap($tgl_param)
@@ -642,11 +782,15 @@ class SshtApiClientTestQueryController extends Controller
   /**
    * Run:
    * php yii ssht-test-query/medication-ralan2 2026-10-01 311957
+   *
+   * testing payload obat ralan dibawa pulang..
    */
   public static function actionMedicationRalan2(
     string $tgl_param,
     string $rm
   ) {
+    $config = SshtApiBase::getConfig();
+
     $dataObat = SshtApiQueryMapping::queryMedicationRalan(
       $tgl_param,
       $rm
@@ -835,17 +979,13 @@ class SshtApiClientTestQueryController extends Controller
 
         'local_id' => $shellMed["kode_brg"],
 
-        'kfa_form' => '',
-        'kfa_form.code' => '',
-        'kfa_form.name' => '',
+        'kfa_form' => $shellMed["kfa_form"],
 
-        'kfa_route' => '',
-        'kfa_route.code' => '',
-        'kfa_route.name' => '',
+        'kfa_route' => $shellMed["kfa_route"],
 
-        'jumlah' => $shellMed['jumlah'],
-        'kali' => $shellMed['kali'],
-        'hari' => $shellMed['hari'],
+        'jumlah' => trim($shellMed['jumlah']),
+        'kali' => trim($shellMed['kali']),
+        'hari' => trim($shellMed['hari']),
         'aturanpakai' => SshtApiUtil::genAturanPakaiObat(
           kali: $shellMed['kali'],
           hari: $shellMed['hari'],
@@ -864,7 +1004,7 @@ class SshtApiClientTestQueryController extends Controller
       $payloadMedication[$key] = array_merge(
         $basePayload,
         [
-          'ingredient' => SshtApiUtil::flattenArray($ingredientRequest),
+          'ingredient' => SshtApiUtil::flattenArray($ingredientRequest, 'coding_code'),
         ]
       );
 
@@ -875,7 +1015,12 @@ class SshtApiClientTestQueryController extends Controller
       $payloadMedicationDispense[$key] = array_merge(
         $basePayload,
         [
-          'ingredient' => $ingredientDispense,
+          "ingredient" => $ingredientDispense,
+          // "medicationRequest_idIHS" => "",
+          "performer_idIHS" => $shellMed["ihs_petugas"],
+          "performer_nama" => $shellMed["petugas_nama"],
+          "location_idIHS" => $config['location_medication_ralan_ihs'],
+          "location_nama" => $config['location_medication_ralan_display'],
         ]
       );
     }
@@ -885,12 +1030,12 @@ class SshtApiClientTestQueryController extends Controller
     // ==========================================
 
     echo "\n=== payload medication-request ===\n";
-    print_r($payloadMedication);
+    // print_r($payloadMedication);
+    print_r(json_encode($payloadMedication, true));
 
     echo "\n=== payload medication-dispense ===\n";
-    print_r($payloadMedicationDispense);
+    print_r(json_encode($payloadMedicationDispense, true));
   }
-
   // /**
   //  * Run: php yii ssht-test-query/medication-ralan 2025-05-01 rm
   //  */
