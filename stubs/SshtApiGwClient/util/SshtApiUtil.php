@@ -209,7 +209,6 @@ class SshtApiUtil
     // 'RACIKAN DRANK', 'LD0614', '27241',
     // 'RACIKAN IN POT', 'Z2005515', '28930',
     // 'RACIKAN POT KOSMETIK', 'Z2020175', '35003',
-    // 'RACIKAN POT KOSMETIK', 'Z2020175', '35003',
     // 'RACIKAN BOTOL', 'Z2021089', '35528',
     // 'RACIKAN SALEP/KRIM', 'LD0616', '35529'
     //
@@ -226,18 +225,19 @@ class SshtApiUtil
       'Z2020175',
       'Z2021089',
       'LD0616',
-      'LD0628',
-      'LD0629',
-      'LD0630',
-      'LD0631',
+      // addition cangkang
+      // 'LD0628',
+      // 'LD0629',
+      // 'LD0630',
+      // 'LD0631',
     ];
 
     // bungkus atau cangkang untuk obat racik non-dtd "EP"
     $shellCodesNonDtd = [
       'LD0614', // RACIKAN DRANK
-      'Z2020175', // RACIKAN POT KOSMETIK
-      'LD0628', // [ND] RACIKAN PUYER
-      'LD0630', // [ND] RACIKAN CAPSUL
+      // 'Z2020175', // RACIKAN POT KOSMETIK
+      // 'LD0628', // [ND] RACIKAN PUYER
+      // 'LD0630', // [ND] RACIKAN CAPSUL
     ];
 
     /*
@@ -621,9 +621,10 @@ class SshtApiUtil
     $ingredientMedSimrs = SshtApiQueryMapping::getRefObatByLocalId($itemIngredient['id_local']);
 
     if (empty($ingredientMedSimrs)) {
-      throw new RuntimeException(
-        'Mapping obat tidak ditemukan: ' . $itemIngredient['id_local']
-      );
+      // throw new RuntimeException(
+      //   'Mapping obat tidak ditemukan: ' . $itemIngredient['id_local']
+      // );
+      return false;
     }
 
     // bza per komposisi
