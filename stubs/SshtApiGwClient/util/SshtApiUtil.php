@@ -573,6 +573,52 @@ class SshtApiUtil
 
     $ingredientMedSimrs = SshtApiQueryMapping::getRefObatByLocalId($itemIngredient['id_local']);
 
+    if (empty($ingredientMedSimrs) || !$ingredientMedSimrs) {
+      // throw new RuntimeException(
+      //   'Mapping obat tidak ditemukan: ' . $itemIngredient['id_local']
+      // );
+      return false;
+    }
+
+    $kfa_form = json_decode($shellMed['kfa_form'] ?? [], true);
+
+    $kfa_form_per_komposisi = json_decode($itemIngredient['kfa_form'] ?? [], true);
+
+    // nemunerator
+    $kfa_ucum = json_decode($ingredientMedSimrs["kfa_ucum"] ?? [], true);
+
+    // print_r("\n");
+    // print_r($itemIngredient["id_local"]);
+    // print_r($kfa_ucum);
+    // print_r($kfa_ucum["cs_code"]);
+    // print_r("\n");
+    // print_r($itemIngredient["jumlah"] . ' ' . $kfa_ucum["cs_code"]);
+    // print_r("\n" . $kfa_form_per_komposisi["name"]);
+    // print_r("\n");
+
+    $genDenominatorActiveItemIngredient = self::denominatorActiveIngredient(
+      kfa_form_name: $kfa_form['name'],
+      qty_unit: $shellMed['jumlah']
+    );
+
+    print_r("\nNemunerator..");
+
+    $genNemuneratorActiveItemIngredient = [];
+    if ($kfa_form_per_komposisi["name"] == "Sirup" || $kfa_form_per_komposisi["name"] == "Salep") {
+      echo "\nmasuk ke logic sirup";
+      $val = (string) ($itemIngredient['jumlah'] . ' ' . $kfa_ucum["cs_code"]);
+      $genNemuneratorActiveItemIngredient = self::denominatorActiveIngredient(
+        kfa_form_name: "",
+        qty_unit: $val
+      );
+    } else {
+      print_r("\nmasuk ke logic else..");
+      $genNemuneratorActiveItemIngredient = self::denominatorActiveIngredient(
+        kfa_form_name: $kfa_form_per_komposisi["name"],
+        qty_unit: (string) $itemIngredient['jumlah']
+      );
+    }
+
     $ingredients = [
       'coding_code' => $ingredientMedSimrs['kfa_code'],
       'coding_display' => $ingredientMedSimrs['kfa_display'],
@@ -581,12 +627,14 @@ class SshtApiUtil
       'kfa_bza' => $ingredientMedSimrs['kfa_bza'],
 
       'strength_nemunerator_value' => $itemIngredient['jumlah'],
-      'strength_nemunerator_code' => '', // tambah kolom untuk simpan drug_form unit_code
-      'strength_nemunerator_system' => '', // tambah kolom untuk simpan drug_form unit_system
+      'strength_nemunerator_code' => $genNemuneratorActiveItemIngredient->code, // tambah kolom untuk simpan drug_form unit_code
+      'strength_nemunerator_system' => $genNemuneratorActiveItemIngredient->system, // tambah kolom untuk simpan drug_form unit_system
       'strength_denominator_value' => $shellMed['jumlah'],
-      'strength_denominator_code' => '', // tambah kolom untuk simpan drug_form unit_code untuk shellMed (cangkangObt)
-      'strength_denominator_system' => '', // tambah kolom untuk simpan drug_form unit_system untuk shellMed (cangkangObt)
-      'strength_denominator_unit' => '', // tambah kolom untuk simpan drug_from unit_display untuk shellMed (cangkangObt)
+      'strength_denominator_code' => $genDenominatorActiveItemIngredient->code, // tambah kolom untuk simpan drug_form unit_code untuk shellMed (cangkangObt)
+      'strength_denominator_system' => $genDenominatorActiveItemIngredient->system, // tambah kolom untuk simpan drug_form unit_system untuk shellMed (cangkangObt)
+      'strength_denominator_unit' => isset($genDenominatorActiveItemIngredient->unit)
+        ? $genDenominatorActiveItemIngredient->unit
+        : $genDenominatorActiveItemIngredient->code, // tambah kolom untuk simpan drug_from unit_display untuk shellMed (cangkangObt)
     ];
 
     return $ingredients;
@@ -789,7 +837,7 @@ class SshtApiUtil
 
     $ingredientMedSimrs = SshtApiQueryMapping::getRefObatByLocalId($itemIngredient['id_local']);
 
-    if (empty($ingredientMedSimrs)) {
+    if (empty($ingredientMedSimrs) || !$ingredientMedSimrs) {
       return;
     }
 
@@ -813,8 +861,10 @@ class SshtApiUtil
       );
 
       $ingredientBza[] = [
-        'coding_code' => $ingredientMedSimrs['kfa_code'],
-        'coding_display' => $ingredientMedSimrs['kfa_display'],
+        // 'coding_code' => $ingredientMedSimrs['kfa_code'],
+        // 'coding_display' => $ingredientMedSimrs['kfa_display'],
+        'coding_code' => isset($row["kfa_code"]) ? $row["kfa_code"] : "",
+        'coding_display' => isset($row['kfa_display']) ? $row['kfa_display'] : "",
         // 'active' => , // bisa diset default..
 
         // 'kfa_bza' => $ingredientMedSimrs['kfa_bza'],
@@ -883,14 +933,14 @@ class SshtApiUtil
       // } elseif ($kfa_form_name == "Gel" || $kfa_form_name == "Salep") {
     } elseif ($kfa_form_name == "Gel" || str_contains($form, 'salep')) {
       return (object) [
-        "value" => 1,
+        "value" => isset($qty_unit) ? $qty_unit : 1,
         "unit" => "Tube - unit of presentation",
         "system" => "http://snomed.info/sct",
         "code" => "733024003"
       ];
-    } elseif ($kfa_form_name == "Infus") {
+    } elseif ($kfa_form_name == "Infus" || $kfa_form_name == "Sirup") {
       return (object) [
-        "value" => 1,
+        "value" => isset($qty_unit) ? $qty_unit : 1,
         "unit" => "Bottle - unit of presentation",
         "system" => "http://snomed.info/sct",
         "code" => "732986007"

@@ -1034,9 +1034,13 @@ class SshtApiClientTestQueryController extends Controller
 
           'local_id' => $shellMed["kode_brg"],
 
-          'kfa_form' => $shellMed["kfa_form"],
+          'kfa_form' => isset($shellMed["kfa_form"])
+            ? json_decode($shellMed["kfa_form"], true)
+            : $shellMed["kfa_form"],
 
-          'kfa_route' => $shellMed["kfa_route"],
+          'kfa_route' => isset($shellMed["kfa_route"])
+            ? json_decode($shellMed["kfa_route"], true)
+            : $shellMed["kfa_route"],
 
           'jumlah' => trim($shellMed['jumlah']),
           'kali' => trim($shellMed['kali']),
@@ -1051,6 +1055,12 @@ class SshtApiClientTestQueryController extends Controller
           'medication_type' => $medicationType,
           'medication_category' => 'community',
         ];
+
+        // tambah kode untuk case NC
+        if ($medicationType === 'NC') {
+          $basePayload['kfa_code'] = $shellMed['kfa_code'] ?? '';
+          $basePayload['kfa_display'] = $shellMed['kfa_display'] ?? '';
+        }
 
         // ==========================================
         // MEDICATION REQUEST
@@ -1078,6 +1088,163 @@ class SshtApiClientTestQueryController extends Controller
             "location_nama" => $config['location_medication_ralan_display'],
           ]
         );
+
+
+
+        // end foreach
+      }
+
+      // ==========================================
+      // SIMPAN PAYLOAD KE DATABASE
+      // ==========================================
+
+      foreach ($payloadMedication as $key => $payloadRequest) {
+
+        $payloadDispense = $payloadMedicationDispense[$key];
+
+        try {
+
+          // ======================================
+          // INSERT MEDICATION REQUEST
+          // ======================================
+
+          $dbLocal->createCommand()
+            ->insert('ssht_medication_request', [
+
+              'medicationrequest_idIHS' => '',
+
+              'medication_idIHS' => '',
+
+              'encounter_idIHS' =>
+              $payloadRequest['encounter_idIHS'],
+
+              'identifier_noresep' =>
+              $payloadRequest['identifier_noresep'],
+
+              'identifier_noresep_index' =>
+              $payloadRequest['identifier_noresep_index'],
+
+              'rm' =>
+              $payloadRequest['rm'],
+
+              'subject_idIHS' =>
+              $payloadRequest['patient_idIHS'],
+
+              'dok' =>
+              $payloadRequest['dok'],
+
+              'requester_idIHS' =>
+              $payloadRequest['practition_idIHS'],
+
+              'local_id' =>
+              $payloadRequest['local_id'] ?? '',
+
+              'petugas_idIHS' =>
+              $payloadDispense['performer_idIHS'],
+
+              'petugas_nama' =>
+              $payloadDispense['performer_nama'],
+
+              'petugas_ambil_idIHS' =>
+              $shellMed['ihs_petugas_ambil'] ?? '',
+
+              'petugas_ambil_nama' =>
+              $shellMed['petugas_ambil_nama'] ?? '',
+
+              'created_at' => date('Y-m-d H:i:s'),
+              'updated_at' => date('Y-m-d H:i:s'),
+
+              'send_status' => 'P',
+
+              'payload' => json_encode(
+                $payloadRequest,
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+              ),
+
+            ])->execute();
+
+
+          // ======================================
+          // INSERT MEDICATION DISPENSE
+          // ======================================
+
+          $dbLocal->createCommand()
+            ->insert('ssht_medication_dispense', [
+
+              'medicationdispense_idIHS' => '',
+
+              'medication_idIHS' => '',
+
+              // Akan diisi setelah MedicationRequest berhasil dikirim
+              'medicationrequest_idIHS' => '',
+
+              'encounter_idIHS' =>
+              $payloadDispense['encounter_idIHS'],
+
+              'identifier_noresep' =>
+              $payloadDispense['identifier_noresep'],
+
+              'identifier_noresep_index' =>
+              $payloadDispense['identifier_noresep_index'],
+
+              'rm' =>
+              $payloadDispense['rm'],
+
+              'subject_idIHS' =>
+              $payloadDispense['patient_idIHS'],
+
+              'dok' =>
+              $payloadDispense['dok'],
+
+              'requester_idIHS' =>
+              $payloadDispense['practition_idIHS'],
+
+              'local_id' =>
+              $payloadDispense['local_id'] ?? '',
+
+              'petugas_idIHS' =>
+              $payloadDispense['performer_idIHS'],
+
+              'petugas_nama' =>
+              $payloadDispense['performer_nama'],
+
+              'petugas_ambil_idIHS' =>
+              $shellMed['ihs_petugas_ambil'] ?? '',
+
+              'petugas_ambil_nama' =>
+              $shellMed['petugas_ambil_nama'] ?? '',
+
+              'created_at' => date('Y-m-d H:i:s'),
+              'updated_at' => date('Y-m-d H:i:s'),
+
+              'send_status' => 'P',
+
+              'payload' => json_encode(
+                $payloadDispense,
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+              ),
+
+            ])->execute();
+
+
+          echo "[SUCCESS] Payload tersimpan: "
+            . $payloadRequest['identifier_noresep_index']
+            . "\n";
+        } catch (\yii\db\IntegrityException $e) {
+
+          echo "[SKIP] Data sudah ada: "
+            . $payloadRequest['identifier_noresep_index']
+            . "\n";
+
+          continue;
+        } catch (\Throwable $e) {
+
+          echo "[ERROR] "
+            . $e->getMessage()
+            . "\n";
+
+          continue;
+        }
       }
 
       // ==========================================
