@@ -1757,7 +1757,8 @@ class SshtApiQueryMapping implements SshtApiQueryRepository
         'rob.kfa_system',
         'rob.kfa_bza',
         'rob.kfa_form',
-        'rob.kfa_route'
+        'rob.kfa_route',
+        'rob.kfa_ucum'
       ])
       ->from(['rob' => 'ref_obat_briging'])
       ->where([

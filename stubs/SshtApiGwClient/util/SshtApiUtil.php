@@ -1,5 +1,7 @@
 <?php
 
+<?php
+
 namespace common\services\SshtApiGwClient\util;
 
 use Carbon\Carbon;
@@ -568,8 +570,8 @@ class SshtApiUtil
     array $itemIngredient
   ) {
 
-    // print_r($shellMed);
-    // print_r($itemIngredient);
+    print_r($shellMed);
+    print_r($itemIngredient);
 
     $ingredientMedSimrs = SshtApiQueryMapping::getRefObatByLocalId($itemIngredient['id_local']);
 
@@ -581,11 +583,15 @@ class SshtApiUtil
     }
 
     $kfa_form = json_decode($shellMed['kfa_form'] ?? [], true);
+    // $kfa_form = $shellMed['kfa_form'];
+
+    print_r($kfa_form);
 
     $kfa_form_per_komposisi = json_decode($itemIngredient['kfa_form'] ?? [], true);
 
     // nemunerator
     $kfa_ucum = json_decode($ingredientMedSimrs["kfa_ucum"] ?? [], true);
+    // $kfa_ucum = $ingredientMedSimrs["kfa_ucum"];
 
     // print_r("\n");
     // print_r($itemIngredient["id_local"]);
@@ -864,7 +870,7 @@ class SshtApiUtil
         // 'coding_code' => $ingredientMedSimrs['kfa_code'],
         // 'coding_display' => $ingredientMedSimrs['kfa_display'],
         'coding_code' => isset($row["kfa_code"]) ? $row["kfa_code"] : "",
-        'coding_display' => isset($row['kfa_display']) ? $row['kfa_display'] : "",
+        'coding_display' => isset($row['zat_aktif']) ? $row['zat_aktif'] : "",
         // 'active' => , // bisa diset default..
 
         // 'kfa_bza' => $ingredientMedSimrs['kfa_bza'],

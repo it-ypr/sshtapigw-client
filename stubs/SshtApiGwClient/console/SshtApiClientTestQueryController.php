@@ -1032,7 +1032,10 @@ class SshtApiClientTestQueryController extends Controller
           'identifier_noresep' => $obt['identifier_noresep'],
           'identifier_noresep_index' => $obt['identifier_noresep_index'],
 
-          'local_id' => $shellMed["kode_brg"],
+          'local_id' => trim($shellMed["kode_brg"]),
+
+          // ini untuk mapping lokal
+          'id_local' => $shellMed["id_local"],
 
           'kfa_form' => isset($shellMed["kfa_form"])
             ? json_decode($shellMed["kfa_form"], true)
@@ -1100,6 +1103,9 @@ class SshtApiClientTestQueryController extends Controller
 
       foreach ($payloadMedication as $key => $payloadRequest) {
 
+        $idLocal = $payloadRequest['id_local'] ?? null;
+        // unset($payloadRequest['id_local']);
+
         $payloadDispense = $payloadMedicationDispense[$key];
 
         try {
@@ -1137,7 +1143,9 @@ class SshtApiClientTestQueryController extends Controller
               $payloadRequest['practition_idIHS'],
 
               'local_id' =>
-              $payloadRequest['local_id'] ?? '',
+              // $payloadRequest['local_id'] ?? '',
+              // $shellMed['id_local'] ?? '',
+              $idLocal,
 
               'petugas_idIHS' =>
               $payloadDispense['performer_idIHS'],
@@ -1146,10 +1154,12 @@ class SshtApiClientTestQueryController extends Controller
               $payloadDispense['performer_nama'],
 
               'petugas_ambil_idIHS' =>
-              $shellMed['ihs_petugas_ambil'] ?? '',
+              // $shellMed['ihs_petugas_ambil'] ?? '',
+              $payloadDispense['performer_idIHS'] ?? '',
 
               'petugas_ambil_nama' =>
-              $shellMed['petugas_ambil_nama'] ?? '',
+              // $shellMed['petugas_ambil_nama'] ?? '',
+              $payloadDispense['performer_nama'] ?? '',
 
               'created_at' => date('Y-m-d H:i:s'),
               'updated_at' => date('Y-m-d H:i:s'),
@@ -1200,7 +1210,9 @@ class SshtApiClientTestQueryController extends Controller
               $payloadDispense['practition_idIHS'],
 
               'local_id' =>
-              $payloadDispense['local_id'] ?? '',
+              // $payloadDispense['local_id'] ?? '',
+              // $shellMed['id_local'] ?? '',
+              $idLocal,
 
               'petugas_idIHS' =>
               $payloadDispense['performer_idIHS'],
@@ -1209,10 +1221,12 @@ class SshtApiClientTestQueryController extends Controller
               $payloadDispense['performer_nama'],
 
               'petugas_ambil_idIHS' =>
-              $shellMed['ihs_petugas_ambil'] ?? '',
+              // $shellMed['ihs_petugas_ambil'] ?? '',
+              $payloadDispense['performer_idIHS'],
 
               'petugas_ambil_nama' =>
-              $shellMed['petugas_ambil_nama'] ?? '',
+              // $shellMed['petugas_ambil_nama'] ?? '',
+              $payloadDispense['performer_nama'],
 
               'created_at' => date('Y-m-d H:i:s'),
               'updated_at' => date('Y-m-d H:i:s'),
@@ -1252,12 +1266,12 @@ class SshtApiClientTestQueryController extends Controller
       // ==========================================
 
       echo "\n=== payload medication-request ===\n";
-      // print_r($payloadMedication);
-      print_r(json_encode($payloadMedication, true));
+      print_r($payloadMedication);
+      // print_r(json_encode($payloadMedication, true));
 
       echo "\n=== payload medication-dispense ===\n";
-      // print_r($payloadMedicationDispense, true);
-      print_r(json_encode($payloadMedicationDispense, true));
+      print_r($payloadMedicationDispense);
+      // print_r(json_encode($payloadMedicationDispense, true));
     }
   }
   // /**
