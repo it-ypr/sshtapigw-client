@@ -667,6 +667,70 @@ class SshtApiUrl
   public const MEDICATION_REQUEST_CREATE = ['POST', 'ssht/medication-request/create'];
 
   /**
+   * Create MedicationRequest V2.
+   *
+   * Method: POST
+   * URL: api/v1/ssht/medication-request/v2/create
+   *
+   * Body JSON:
+   * {
+   *    "encounter_idIHS": "string (required|uuid) - ID IHS encounter",
+   *    "patient_idIHS": "string (required|string|max:50) - ID IHS pasien",
+   *    "patient_nama": "string (required|string|max:60) - nama pasien",
+   *    "rm": "string (required|string|max:10) - nomor rekam medis pasien",
+   *    "dok": "string (required|string|max:10) - kode dokter",
+   *    "practition_idIHS": "string (required|string|max:50) - ID IHS practitioner/dokter",
+   *    "practition_nama": "string (required|string|max:60) - nama practitioner/dokter",
+   *    "inprogress_end": "string (required|date) - tanggal selesai pengobatan",
+   *    "identifier_noresep": "string (required|string|max:60) - nomor identifier resep",
+   *    "identifier_noresep_index": "string (required|string|max:64) - identifier index resep",
+   *    "local_id": "string (required|string|max:60) - ID lokal obat",
+   *
+   *    "kfa_form": {
+   *       "code": "string (required|string|max:10) - kode bentuk sediaan obat",
+   *       "name": "string (required|string|max:40) - nama bentuk sediaan obat"
+   *    },
+   *
+   *    "kfa_route": {
+   *       "code": "string (required|string|max:10) - kode rute pemberian obat",
+   *       "name": "string (required|string|max:40) - nama rute pemberian obat"
+   *    },
+   *
+   *    "jumlah": "string (required|string|numeric) - jumlah obat yang diberikan",
+   *    "kali": "string (required|string|max:10) - frekuensi penggunaan obat per hari",
+   *    "hari": "string (required|string|max:20) - durasi penggunaan obat dalam hari",
+   *    "aturanpakai": "string (required|string|max:255) - instruksi penggunaan obat",
+   *
+   *    "ingredient": [
+   *       {
+   *          "coding_code": "string (required|string) - kode KFA obat/ingredient",
+   *          "coding_display": "string (required|string) - nama obat/ingredient",
+   *          "strength_nemunerator_value": "string (required|string) - nilai kekuatan numerator",
+   *          "strength_nemunerator_code": "string (required|string) - kode satuan numerator",
+   *          "strength_nemunerator_system": "string (required|string|max:255) - sistem kode numerator",
+   *          "strength_denominator_value": "string (required|string) - nilai kekuatan denominator",
+   *          "strength_denominator_code": "string (required|string) - kode satuan denominator",
+   *          "strength_denominator_system": "string (required|string|max:255) - sistem kode denominator",
+   *          "strength_denominator_unit": "string (sometimes|string) - nama satuan denominator"
+   *       }
+   *    ],
+   *
+   *    "medication_type": "string (required|MedicationTypeRules) - tipe medication (NC/EP/SD)",
+   *    "medication_category": "string (required|MedicationCategoryRules) - kategori medication"
+   *
+   *    "kfa_code": "string (required|string|max:30) - kode KFA obat (wajib jika medication_type = NC)",
+   *    "kfa_display": "string (required|string) - nama obat berdasarkan KFA (wajib jika medication_type = NC)"
+   * }
+   *
+   * Notes:
+   * - ingredient wajib berupa array minimal 1 item.
+   * - kfa_bza tidak divalidasi pada request ini.
+   * - kfa_code dan kfa_display hanya wajib jika medication_type = NC.
+   * - medication_type dan medication_category divalidasi menggunakan custom Rule.
+   */
+  public const MEDICATION_REQUEST_CREATE_V2 = ['POST', 'ssht/medication-request/v2/create'];
+
+  /**
    * Get MedicationRequest.
    *
    * Method: GET
@@ -728,6 +792,77 @@ class SshtApiUrl
    * }
    */
   public const MEDICATION_DISPENSE_CREATE = ["POST", "ssht/medication-dispense/create"];
+
+  /**
+   * Create MedicationDispense V2.
+   *
+   * Method: POST
+   * URL: api/v1/ssht/medication-dispense/v2/create
+   *
+   * Body JSON:
+   * {
+   *    "medicationRequest_idIHS": "string (required|uuid) - ID IHS MedicationRequest",
+   *    "encounter_idIHS": "string (required|uuid) - ID IHS encounter",
+   *
+   *    "patient_idIHS": "string (required|string|max:50) - ID IHS pasien",
+   *    "patient_nama": "string (required|string|max:60) - nama pasien",
+   *    "rm": "string (required|string|max:10) - nomor rekam medis pasien",
+   *    "dok": "string (required|string|max:10) - kode dokter",
+   *    "performer_idIHS": "string (required|string|max:50) - ID IHS practitioner/tenaga farmasi",
+   *    "performer_nama": "string (required|string|max:60) - nama practitioner/tenaga farmasi",
+   *
+   *    "inprogress_end": "string (required|date) - tanggal selesai pengobatan",
+   *
+   *    "identifier_noresep": "string (required|string|max:60) - nomor identifier resep",
+   *    "identifier_noresep_index": "string (required|string|max:64) - identifier index resep",
+   *
+   *    "local_id": "string (required|string|max:60) - ID lokal obat",
+   *
+   *    "kfa_form": {
+   *       "code": "string (required|string|max:10) - kode bentuk sediaan obat",
+   *       "name": "string (required|string|max:40) - nama bentuk sediaan obat"
+   *    },
+   *
+   *    "kfa_route": {
+   *       "code": "string (required|string|max:10) - kode rute pemberian obat",
+   *       "name": "string (required|string|max:40) - nama rute pemberian obat"
+   *    },
+   *
+   *    "jumlah": "string (required|string|numeric) - jumlah obat yang diberikan",
+   *    "kali": "string (required|string|max:10) - frekuensi penggunaan obat per hari",
+   *    "hari": "string (required|string|max:20) - durasi penggunaan obat dalam hari",
+   *    "aturanpakai": "string (required|string|max:255) - instruksi penggunaan obat",
+   *
+   *    "location_idIHS": "string (required|uuid) - ID IHS lokasi pemberian obat",
+   *    "location_nama": "string (required|string|max:64) - nama lokasi pemberian obat",
+   *
+   *    "ingredient": [
+   *       {
+   *          "coding_code": "string (required|string) - kode KFA obat/ingredient",
+   *          "coding_display": "string (required|string) - nama obat/ingredient",
+   *          "strength_nemunerator_value": "string (required|string) - nilai kekuatan numerator",
+   *          "strength_nemunerator_code": "string (required|string) - kode satuan numerator",
+   *          "strength_nemunerator_system": "string (required|string) - sistem kode numerator",
+   *          "strength_denominator_value": "string (required|string) - nilai kekuatan denominator",
+   *          "strength_denominator_code": "string (required|string) - kode satuan denominator",
+   *          "strength_denominator_system": "string (required|string) - sistem kode denominator",
+   *          "strength_denominator_unit": "string (sometimes|string) - nama satuan denominator"
+   *       }
+   *    ],
+   *
+   *    "medication_type": "string (required|MedicationTypeRules) - tipe medication (NC/EP/SD)",
+   *    "medication_category": "string (required|MedicationCategoryRules) - kategori medication",
+   *
+   *    "kfa_code": "string (required|string|max:30) - kode KFA obat (wajib jika medication_type = NC)",
+   *    "kfa_display": "string (required|string) - nama obat berdasarkan KFA (wajib jika medication_type = NC)"
+   * }
+   *
+   * Notes:
+   * - ingredient wajib berupa array.
+   * - kfa_code dan kfa_display hanya wajib jika medication_type = NC.
+   * - medication_type dan medication_category divalidasi menggunakan custom Rule.
+   */
+  public const MEDICATION_DISPENSE_CREATE_V2 = ["POST", "ssht/medication-dispense/v2/create"];
 
   /**
    * Get MedicationDispense.

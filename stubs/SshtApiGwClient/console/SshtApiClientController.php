@@ -546,6 +546,15 @@ class SshtApiClientController extends Controller
   }
 
   /**
+   * php yii ssht-api-client/task-send-medication-request-ralan-v2 (--send_status=P)
+   * 15 * * * * cron medication ralan
+   */
+  public function actionTaskSendMedicationRequestRalanV2()
+  {
+    (new SshtMedicationRequestService())->sendTaskRalanV2();
+  }
+
+  /**
    * php yii ssht-api-client/generate-medication-dispense-ralan-single 2026-05-01 $rm
    */
   public function actionGenerateMedicationDispenseRalanSingle(string $tgl_param, string $rm)
@@ -560,5 +569,14 @@ class SshtApiClientController extends Controller
   public function actionTaskSendMedicationDispenseRalan()
   {
     (new SshtMedicationDispenseService())->sendTaskRalan();
+  }
+
+  /**
+   * php yii ssht-api-client/task-send-medication-dispense-ralan-v2 (--send_status=P)
+   * 15 * * * * cron medication ralan
+   */
+  public function actionTaskSendMedicationDispenseRalanV2()
+  {
+    (new SshtMedicationDispenseService())->sendTaskRalanV2();
   }
 }

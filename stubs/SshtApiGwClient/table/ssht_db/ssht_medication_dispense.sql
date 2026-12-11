@@ -34,7 +34,7 @@ CREATE TABLE `ssht_medication_dispense` (
   `local_id` bigint unsigned DEFAULT NULL,
   `send_at` datetime DEFAULT NULL,
   `payload` text COLLATE utf8mb4_unicode_ci,
-  `send_error_message` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `send_error_message` text COLLATE utf8mb4_unicode_ci,
   `send_error_code` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `send_status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `medication_idIHS` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,

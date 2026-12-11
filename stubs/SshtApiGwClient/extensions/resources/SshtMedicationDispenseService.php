@@ -561,4 +561,222 @@ class SshtMedicationDispenseService
       }
     }
   }
+
+
+  public function sendTaskRalanV2(): void
+  {
+    $taskMedicationDispense = (new Query())
+      ->select([
+        "smd.id",
+        "smd.medication_idIHS",
+        "smd.medicationdispense_idIHS",
+        "smd.medicationrequest_idIHS",
+        "smd.encounter_idIHS",
+        "smd.payload",
+        "smd.send_status",
+      ])
+      ->from('ssht_medication_dispense smd')
+      ->where(['smd.send_status' => 'P'])
+      ->orderBy(['smd.id' => SORT_ASC])
+      ->limit($this->config['medication_cron_limit'])
+      ->all($this->dbLocal);
+
+    if (empty($taskMedicationDispense)) {
+      echo "[!] Tydac ada data task MedicationDispense\n";
+      return;
+    }
+
+    foreach ($taskMedicationDispense as $record) {
+
+      $payload = [];
+
+      try {
+        $payload = json_decode($record['payload'], true);
+
+        if (!is_array($payload)) {
+          throw new \RuntimeException('Payload MedicationDispense tidak valid.');
+        }
+
+        $identifier = $payload['identifier_noresep_index'] ?? null;
+
+        if (!$identifier) {
+          throw new \RuntimeException('identifier_noresep_index tidak ditemukan.');
+        }
+
+        // Cari MedicationRequest yang sudah berhasil dikirim.
+        $medicationRequest = (new Query())
+          ->select([
+            'medicationrequest_idIHS',
+            'send_status',
+          ])
+          ->from('ssht_medication_request')
+          ->where([
+            'identifier_noresep_index' => $identifier,
+            'send_status' => 'S',
+          ])
+          ->one($this->dbLocal);
+
+        if (
+          empty($medicationRequest) ||
+          empty($medicationRequest['medicationrequest_idIHS'])
+        ) {
+          echo "[-] MedicationRequest belum berhasil dikirim: {$identifier}\n";
+
+          // Tetap P agar bisa diproses kembali setelah request sukses.
+          continue;
+        }
+
+        // Lampirkan referensi MedicationRequest hasil pengiriman.
+        $payload['medicationRequest_idIHS'] =
+          $medicationRequest['medicationrequest_idIHS'];
+
+        // Debugger
+        if (
+          !$this->debugger->allow(
+            context: SshtApiUtil::genDebugContext(
+              SshtApiUrl::MEDICATION_DISPENSE_CREATE_V2
+            ),
+            payload: $payload,
+          )
+        ) {
+          continue;
+        }
+
+        // Kirim MedicationDispense
+        $response = SshtApiBase::request(
+          SshtApiUrl::MEDICATION_DISPENSE_CREATE_V2,
+          [
+            'json' => $payload,
+          ]
+        );
+
+        $resMedDispense = json_decode(
+          (string) $response->getBody(),
+          true
+        );
+
+        echo "[+] body-response:\n";
+        print_r(json_encode($resMedDispense));
+
+        $statusCode = $response->getStatusCode();
+
+        if (
+          in_array($statusCode, [400, 422, 500]) ||
+          isset($resMedDispense['errors'])
+        ) {
+          $this->dbLocal->createCommand()->update(
+            'ssht_medication_dispense',
+            [
+              'send_status' => 'F',
+              'send_error_code' => $statusCode,
+              'send_error_message' =>
+              json_encode($resMedDispense['errors'] ?? $resMedDispense),
+              'payload' => json_encode($payload),
+              'updated_at' => date('Y-m-d H:i:s'),
+            ],
+            ['id' => $record['id']]
+          )->execute();
+
+          continue;
+        }
+
+        $medicationDispenseIdIHS =
+          $resMedDispense['data']['medicationDispense_idIHS'] ?? null;
+
+        if (!$medicationDispenseIdIHS) {
+          throw new \RuntimeException(
+            'Response tidak memiliki medicationDispense_idIHS.'
+          );
+        }
+
+        $dispenseData = $resMedDispense['data'];
+
+        $this->dbLocal->createCommand()->update(
+          'ssht_medication_dispense',
+          [
+            'medicationdispense_idIHS' => $medicationDispenseIdIHS,
+
+            'medicationrequest_idIHS' =>
+            $dispenseData['medicationRequest_idIHS']
+              ?? $medicationRequest['medicationrequest_idIHS'],
+
+            'encounter_idIHS' =>
+            $dispenseData['encounter_idIHS'] ?? null,
+
+            'contained' =>
+            json_encode($dispenseData['contained'] ?? null),
+
+            'category_code' =>
+            $dispenseData['category_code'] ?? null,
+
+            'category_display' =>
+            $dispenseData['category_display'] ?? null,
+
+            'category_system' =>
+            $dispenseData['category_system'] ?? null,
+
+            'performer_idIHS' =>
+            $dispenseData['performer_idIHS'] ?? null,
+
+            'quantity_system' =>
+            $dispenseData['quantity_system'] ?? null,
+
+            'quantity_code' =>
+            $dispenseData['quantity_code'] ?? null,
+
+            'quantity_unit' =>
+            $dispenseData['quantity_unit'] ?? null,
+
+            'quantity_value' =>
+            $dispenseData['quantity_value'] ?? null,
+
+            'when_prepared' =>
+            $dispenseData['when_prepared'] ?? null,
+
+            'when_handed_over' =>
+            $dispenseData['when_handed_over'] ?? null,
+
+            'dosage_instruction' =>
+            json_encode($dispenseData['dosage_instruction'] ?? null),
+
+            'status' =>
+            $dispenseData['status'] ?? null,
+
+            // 'local_id' =>
+            // $dispenseData['local_id'] ?? null,
+
+            'updated_at' => date('Y-m-d H:i:s'),
+            'send_at' => date('Y-m-d H:i:s'),
+            'send_status' => 'S',
+            'payload' => json_encode($payload),
+            'send_error_message' => '',
+            'send_error_code' => '',
+          ],
+          ['id' => $record['id']]
+        )->execute();
+
+        echo "\nMedicationDispense: {$medicationDispenseIdIHS}\n";
+
+        sleep(1);
+      } catch (\Throwable $e) {
+
+        $this->dbLocal->createCommand()->update(
+          'ssht_medication_dispense',
+          [
+            'send_status' => 'F',
+            'send_error_code' => $e->getCode(),
+            'send_error_message' => $e->getMessage(),
+            'payload' => json_encode($payload),
+            'updated_at' => date('Y-m-d H:i:s'),
+          ],
+          ['id' => $record['id']]
+        )->execute();
+
+        echo "[-] ERROR MedicationDispense ID {$record['id']}: "
+          . $e->getMessage() . "\n";
+
+        continue;
+      }
+    }
+  }
 }

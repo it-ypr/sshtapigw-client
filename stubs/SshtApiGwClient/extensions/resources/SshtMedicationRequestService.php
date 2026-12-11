@@ -896,4 +896,230 @@ class SshtMedicationRequestService
     }
     // end function sendTaskRalan()
   }
+
+  public function sendTaskRalanV2(): void
+  {
+    $taskMedicationRequest = (new Query())
+      ->select([
+        "smr.id",
+        "smr.medication_idIHS",
+        "smr.encounter_idIHS",
+        "smr.payload",
+        "smr.send_status",
+        "smr.created_at",
+        "smr.updated_at",
+        "smr.send_at",
+      ])
+      ->from('ssht_medication_request smr')
+      ->where(['send_status' => 'P'])
+      ->orderBy([
+        'id' => SORT_ASC
+      ])
+      ->limit($this->config['medication_cron_limit'])
+      ->all($this->dbLocal);
+
+    if (empty($taskMedicationRequest)) {
+      echo "[!] Tydac ada data task medicationRequest\n";
+      return;
+    }
+
+    foreach ($taskMedicationRequest as $key => $record) {
+
+      try {
+
+        $payload = json_decode($record['payload'], true);
+
+        // CHECKING SUDAH TER SYNC MEDICATION belum..
+        $getLocalObt = SshtApiQueryMapping::getRefObatByLocalId(
+          // $payload['local_id']
+          $payload['id_local']
+        );
+
+        if (!$getLocalObt) {
+
+          echo "[-] tydac ada local_id tsb..\n";
+
+          $this->dbLocal->createCommand()->update(
+            'ssht_medication_request',
+            [
+              'send_status' => 'M',
+              'send_error_code' => '',
+              'send_error_message' =>
+              'Obat: ' . $payload['local_id']
+                . ' ,dengan identifier_noresep_index: '
+                . $payload['identifier_noresep_index']
+                . ' ,Perlu mapping Obat (KFA & sync Medication) untuk kirim MedicationRequest..',
+              'updated_at' => date('Y-m-d H:i:s'),
+            ],
+            [
+              'identifier_noresep_index' =>
+              $payload['identifier_noresep_index'],
+            ]
+          )->execute();
+
+          echo "[-] {$payload['identifier_noresep_index']}"
+            . " dengan Obat: {$payload['local_id']}"
+            . " Perlu dimaping KFA dan Sync Medication..\n";
+
+          continue;
+        }
+
+        // SEND TASK to SSHT
+        if (
+          !$this->debugger->allow(
+            context: SshtApiUtil::genDebugContext(
+              SshtApiUrl::MEDICATION_REQUEST_CREATE_V2
+            ),
+            payload: $payload,
+          )
+        ) {
+          continue;
+        }
+
+        $response = SshtApiBase::request(
+          SshtApiUrl::MEDICATION_REQUEST_CREATE_V2,
+          [
+            'json' => $payload
+          ]
+        );
+
+        $resMedReq = json_decode(
+          (string) $response->getBody(),
+          true
+        );
+
+        echo "[+] body-response:\n";
+        print_r(json_encode($resMedReq));
+
+        if (
+          $response->getStatusCode() == 400 ||
+          $response->getStatusCode() == 422 ||
+          $response->getStatusCode() == 500 ||
+          isset($resMedReq['errors'])
+        ) {
+
+          $this->dbLocal->createCommand()->update(
+            'ssht_medication_request',
+            [
+              'send_status' => 'F',
+              'send_error_code' => $response->getStatusCode(),
+              'send_error_message' =>
+              json_encode($resMedReq['errors'])
+                ?? $response->getMessage(),
+              'updated_at' => date('Y-m-d H:i:s'),
+            ],
+            [
+              'identifier_noresep_index' =>
+              $payload['identifier_noresep_index'],
+            ]
+          )->execute();
+
+          continue;
+        }
+
+        $medicationRequest_idIHS =
+          $resMedReq['data']['medicationRequest_idIHS'] ?? null;
+
+        sleep(1);
+
+        if ($medicationRequest_idIHS) {
+
+          $MedReqData = $resMedReq['data'];
+
+          $this->dbLocal->createCommand()->update(
+            'ssht_medication_request',
+            [
+              'medicationrequest_idIHS' =>
+              $medicationRequest_idIHS,
+
+              'contained' =>
+              json_encode($MedReqData['contained']),
+
+              'category_code' =>
+              $MedReqData['category_code'],
+
+              'category_display' =>
+              $MedReqData['category_display'],
+
+              'category_system' =>
+              $MedReqData['category_system'],
+
+              'performer_org_idIHS' =>
+              $MedReqData['performer_org_idIHS'],
+
+              'quantity_system' =>
+              $MedReqData['quantity_system'],
+
+              'quantity_code' =>
+              $MedReqData['quantity_code'],
+
+              'quantity_unit' =>
+              $MedReqData['quantity_unit'],
+
+              'quantity_value' =>
+              $MedReqData['quantity_value'],
+
+              'authored_on' =>
+              $MedReqData['authored_on'],
+
+              'validity_period_start' =>
+              $MedReqData['validity_period_start'],
+
+              'validity_period_end' =>
+              $MedReqData['validity_period_end'],
+
+              'dosage_instruction' =>
+              json_encode($MedReqData['dosage_instruction']),
+
+              'status' =>
+              $MedReqData['status'],
+
+              // 'local_id' =>
+              // $MedReqData['local_id'],
+
+              'updated_at' =>
+              date('Y-m-d H:i:s'),
+
+              'send_at' =>
+              date('Y-m-d H:i:s'),
+
+              'send_status' => 'S',
+
+              'payload' =>
+              json_encode($payload),
+
+              'send_error_message' => '',
+              'send_error_code' => '',
+            ],
+            [
+              'identifier_noresep_index' =>
+              $payload['identifier_noresep_index'],
+            ]
+          )->execute();
+
+          echo "\nMedicationRequest: "
+            . ($medicationRequest_idIHS ?? 'FAILED')
+            . "\n";
+        }
+      } catch (\Throwable $e) {
+
+        $this->dbLocal->createCommand()->update(
+          'ssht_medication_request',
+          [
+            'send_status' => 'F',
+            'send_error_code' => $e->getCode(),
+            'send_error_message' => $e->getMessage(),
+            'updated_at' => date('Y-m-d H:i:s'),
+          ],
+          [
+            'identifier_noresep_index' =>
+            $payload['identifier_noresep_index'],
+          ]
+        )->execute();
+
+        continue;
+      }
+    }
+    // end function sendTaskRalan()
+  }
 }
