@@ -1,7 +1,5 @@
 <?php
 
-<?php
-
 namespace common\services\SshtApiGwClient\util;
 
 use Carbon\Carbon;
@@ -242,6 +240,10 @@ class SshtApiUtil
       // 'LD0630', // [ND] RACIKAN CAPSUL
     ];
 
+    $shellCodesDtd = [
+      // untuk shell/cangkang obat RACIKAN dtd 
+    ];
+
     /*
      * STEP 1.
      * Urutkan data sumber berdasarkan Id.
@@ -444,6 +446,12 @@ class SshtApiUtil
             true
           );
 
+          $shellTypeDtd = in_array(
+            $kode,
+            $shellCodesDtd,
+            true
+          );
+
           if ($shellTypeNonDtd) {
 
             $items[] = [
@@ -455,10 +463,21 @@ class SshtApiUtil
             ];
 
             continue;
-          } else {
+          } elseif ($shellTypeDtd) {
 
             $items[] = [
               'type' => 'RACIKAN DTD',
+              'header' => $row,
+              'ingredients' => $ingredients,
+              // '_sort_id' => min($sortIds),
+              '_sort_id' => (int) ($row['Id'] ?? PHP_INT_MAX),
+            ];
+
+            continue;
+          } else {
+
+            $items[] = [
+              'type' => 'RACIKAN UNCLASSIFIED',
               'header' => $row,
               'ingredients' => $ingredients,
               // '_sort_id' => min($sortIds),
@@ -544,7 +563,8 @@ class SshtApiUtil
       $item['identifier_noresep_index'] =
         $identifier->identifier_noresep_index;
 
-      if ($item['type'] === 'RACIKAN') {
+      // if ($item['type'] === 'RACIKAN') {
+      if (str_contains($item['type'], 'RACIKAN')) {
         $item['header']['identifier_noresep'] =
           $identifier->identifier_noresep;
 
@@ -875,10 +895,10 @@ class SshtApiUtil
 
         // 'kfa_bza' => $ingredientMedSimrs['kfa_bza'],
 
-        'strength_nemunerator_value' => $genIngredientKfa['numerator']['value'],
+        'strength_nemunerator_value' => (string) $genIngredientKfa['numerator']['value'],
         'strength_nemunerator_code' => $genIngredientKfa['numerator']['code'],
         'strength_nemunerator_system' => $genIngredientKfa['numerator']['system'],
-        'strength_denominator_value' => $genIngredientKfa['denominator']['value'],
+        'strength_denominator_value' => (string) $genIngredientKfa['denominator']['value'],
         'strength_denominator_code' => $genIngredientKfa['denominator']['code'], // tambah kolom untuk simpan drug_form unit_code untuk shellMed (cangkangObt)
         'strength_denominator_system' => $genIngredientKfa['denominator']['system'], // tambah kolom untuk simpan drug_form unit_system untuk shellMed (cangkangObt)
         'strength_denominator_unit' => $genIngredientKfa['denominator']['unit'] ?? $genIngredientKfa['denominator']['code'], // tambah kolom untuk simpan drug_from unit_display untuk shellMed (cangkangObt)

@@ -806,7 +806,7 @@ class SshtApiClientTestQueryController extends Controller
    * Run:
    * php yii ssht-test-query/medication-ralan2 2026-10-01 311957
    *
-   * testing payload obat ralan dibawa pulang..
+   * testing payload obat ralan dibawa pulang untuk ralan poli & ugd..
    */
   public static function actionMedicationRalan2(
     string $tgl_param,
@@ -814,7 +814,8 @@ class SshtApiClientTestQueryController extends Controller
   ) {
     $config = SshtApiBase::getConfig();
 
-    $encounterClass = 'AMB';
+    // $encounterClass = 'AMB';
+    $encounterClass = ['EMER', 'AMB'];
     $dbLocal = Yii::$app->sshtAPIdb;
 
     $dataEncounter = (new Query())
@@ -849,8 +850,9 @@ class SshtApiClientTestQueryController extends Controller
       );
 
       if (empty($dataObat)) {
-        echo "Data tidak ditemukan untuk tanggal {$tgl_param}\n";
-        return;
+        echo "Data ke: {$key}\nEncounter: \n{$encounter['idIHS']}\nRM: {$encounter['subject_rm']} \ntidak ditemukan untuk tanggal {$tgl_param}\n";
+        // return;
+        continue;
       }
 
       echo "\n========== DATA MENTAH ==========\n";
@@ -919,6 +921,11 @@ class SshtApiClientTestQueryController extends Controller
       $payloadMedication = [];
       $payloadMedicationDispense = [];
 
+      // // shell obat tunggal
+      // $shellMed = $medType === 'NC'
+      //   ? $obt['row']
+      //   : $obt['header'];
+
       foreach ($grouped['items'] as $key => $obt) {
 
         $medType = $obt['type'];
@@ -939,8 +946,10 @@ class SshtApiClientTestQueryController extends Controller
               itemIngredient: $ingSource
             );
 
-            $ingredientRequest[] = $ingredient;
-            $ingredientDispense[] = $ingredient;
+            if ($ingredient !== null) {
+              $ingredientRequest[] = $ingredient;
+              $ingredientDispense[] = $ingredient;
+            }
           }
 
           $shellMed = $obt['header'];
@@ -990,6 +999,21 @@ class SshtApiClientTestQueryController extends Controller
         }
 
         // ==========================================
+        // RACIKAN UNCLASSIFIED
+        // ==========================================
+        elseif ($medType === 'RACIKAN UNCLASSIFIED') {
+
+          $shellMed = $obt['header'];
+
+          $medicationType = 'UNCLASSIFIED';
+
+          // Komposisi tetap dipertahankan.
+          // Belum diproses menjadi ingredient FHIR.
+          $ingredientRequest = $obt['ingredients'];
+          $ingredientDispense = $obt['ingredients'];
+        }
+
+        // ==========================================
         // NON RACIKAN (NC)
         // ==========================================
         elseif ($medType === 'NC') {
@@ -1008,7 +1032,6 @@ class SshtApiClientTestQueryController extends Controller
 
           $medicationType = 'NC';
         } else {
-
           echo "Unclassified medication type: {$medType}\n";
           continue;
         }
@@ -1065,6 +1088,13 @@ class SshtApiClientTestQueryController extends Controller
           $basePayload['kfa_display'] = $shellMed['kfa_display'] ?? '';
         }
 
+        // untuk racikan yang belum terklasifikasi.
+        if ($medicationType === 'UNCLASSIFIED') {
+          $basePayload['classification_status'] = 'UNCLASSIFIED';
+          $basePayload['ingredient_source'] = $obt['ingredients'];
+        }
+
+
         // ==========================================
         // MEDICATION REQUEST
         // ==========================================
@@ -1072,7 +1102,13 @@ class SshtApiClientTestQueryController extends Controller
         $payloadMedication[$key] = array_merge(
           $basePayload,
           [
-            'ingredient' => SshtApiUtil::flattenArray($ingredientRequest, 'coding_code'),
+            // 'ingredient' => SshtApiUtil::flattenArray($ingredientRequest, 'coding_code'),
+            'ingredient' => $medicationType === 'UNCLASSIFIED'
+              ? []
+              : SshtApiUtil::flattenArray(
+                $ingredientRequest,
+                'coding_code'
+              ),
           ]
         );
 
@@ -1083,7 +1119,12 @@ class SshtApiClientTestQueryController extends Controller
         $payloadMedicationDispense[$key] = array_merge(
           $basePayload,
           [
-            "ingredient" => $ingredientDispense,
+            // "ingredient" => $ingredientDispense,
+
+            "ingredient" => $medicationType === "UNCLASSIFIED"
+              ? []
+              : $ingredientDispense,
+
             // "medicationRequest_idIHS" => "",
             "performer_idIHS" => $shellMed["ihs_petugas"],
             "performer_nama" => $shellMed["petugas_nama"],
@@ -1103,162 +1144,302 @@ class SshtApiClientTestQueryController extends Controller
 
       foreach ($payloadMedication as $key => $payloadRequest) {
 
+        $payloadDispense = $payloadMedicationDispense[$key];
+
+        $identifier = $payloadRequest['identifier_noresep'];
+        $identifierIndex = $payloadRequest['identifier_noresep_index'];
+
         $idLocal = $payloadRequest['id_local'] ?? null;
         // unset($payloadRequest['id_local']);
 
-        $payloadDispense = $payloadMedicationDispense[$key];
+        $now = date('Y-m-d H:i:s');
+
+
+        // payload MedicationRequest
+        $requestPayloadJson = json_encode(
+          $payloadRequest,
+          JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+
+        // payload MedicationDispense
+        $dispensePayloadJson = json_encode(
+          $payloadDispense,
+          JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+
+        $commonRequest = [
+          'encounter_idIHS' => $payloadRequest['encounter_idIHS'],
+          'identifier_noresep' => $identifier,
+          'identifier_noresep_index' => $identifierIndex,
+          'rm' => $payloadRequest['rm'],
+          'subject_idIHS' => $payloadRequest['patient_idIHS'],
+          'dok' => $payloadRequest['dok'],
+          'requester_idIHS' => $payloadRequest['practition_idIHS'],
+          'local_id' => $idLocal,
+
+          'petugas_idIHS' => $payloadDispense['performer_idIHS'],
+          'petugas_nama' => $payloadDispense['performer_nama'],
+          'petugas_ambil_idIHS' => $payloadDispense['performer_idIHS'],
+          'petugas_ambil_nama' => $payloadDispense['performer_nama'],
+
+          'payload' => $requestPayloadJson,
+          'updated_at' => $now,
+        ];
+
+        $commonDispense = [
+          'encounter_idIHS' => $payloadDispense['encounter_idIHS'],
+          'identifier_noresep' => $identifier,
+          'identifier_noresep_index' => $identifierIndex,
+          'rm' => $payloadDispense['rm'],
+          'subject_idIHS' => $payloadDispense['patient_idIHS'],
+          'dok' => $payloadDispense['dok'],
+          'requester_idIHS' => $payloadDispense['practition_idIHS'],
+          'local_id' => $idLocal,
+
+          'petugas_idIHS' => $payloadDispense['performer_idIHS'],
+          'petugas_nama' => $payloadDispense['performer_nama'],
+          'petugas_ambil_idIHS' => $payloadDispense['performer_idIHS'],
+          'petugas_ambil_nama' => $payloadDispense['performer_nama'],
+
+          'payload' => $dispensePayloadJson,
+          'updated_at' => $now,
+        ];
 
         try {
+          // ======================================
+          // MEDICATION REQUEST - INDEPENDENT
+          // ======================================
+          $existingRequest = (new Query())
+            ->from('ssht_medication_request')
+            ->where([
+              'identifier_noresep' => $identifier,
+              'identifier_noresep_index' => $identifierIndex,
+            ])
+            ->one($dbLocal);
+
+          if ($existingRequest === false) {
+            $dbLocal->createCommand()->insert(
+              'ssht_medication_request',
+              array_merge(
+                $commonRequest,
+                [
+                  'medicationrequest_idIHS' => '',
+                  'medication_idIHS' => '',
+                  'created_at' => $now,
+                  'send_status' => 'P',
+                ]
+              )
+            )->execute();
+
+            echo "[INSERT REQUEST] {$identifierIndex}\n";
+          } elseif (empty($existingRequest['medicationrequest_idIHS'])) {
+            $dbLocal->createCommand()->update(
+              'ssht_medication_request',
+              $commonRequest,
+              ['id' => $existingRequest['id']]
+            )->execute();
+
+            echo "[UPDATE REQUEST] {$identifierIndex}\n";
+          } else {
+            echo "[SKIP REQUEST - ALREADY SENT] {$identifierIndex}\n";
+          }
 
           // ======================================
-          // INSERT MEDICATION REQUEST
+          // MEDICATION DISPENSE - INDEPENDENT
           // ======================================
+          $existingDispense = (new Query())
+            ->from('ssht_medication_dispense')
+            ->where([
+              'identifier_noresep' => $identifier,
+              'identifier_noresep_index' => $identifierIndex,
+            ])
+            ->one($dbLocal);
 
-          $dbLocal->createCommand()
-            ->insert('ssht_medication_request', [
+          if ($existingDispense === false) {
+            $dbLocal->createCommand()->insert(
+              'ssht_medication_dispense',
+              array_merge(
+                $commonDispense,
+                [
+                  'medicationdispense_idIHS' => '',
+                  'medication_idIHS' => '',
+                  'medicationrequest_idIHS' => '',
+                  'created_at' => $now,
+                  'send_status' => 'P',
+                ]
+              )
+            )->execute();
 
-              'medicationrequest_idIHS' => '',
+            echo "[INSERT DISPENSE] {$identifierIndex}\n";
+          } elseif (empty($existingDispense['medicationdispense_idIHS'])) {
+            $dbLocal->createCommand()->update(
+              'ssht_medication_dispense',
+              $commonDispense,
+              ['id' => $existingDispense['id']]
+            )->execute();
 
-              'medication_idIHS' => '',
-
-              'encounter_idIHS' =>
-              $payloadRequest['encounter_idIHS'],
-
-              'identifier_noresep' =>
-              $payloadRequest['identifier_noresep'],
-
-              'identifier_noresep_index' =>
-              $payloadRequest['identifier_noresep_index'],
-
-              'rm' =>
-              $payloadRequest['rm'],
-
-              'subject_idIHS' =>
-              $payloadRequest['patient_idIHS'],
-
-              'dok' =>
-              $payloadRequest['dok'],
-
-              'requester_idIHS' =>
-              $payloadRequest['practition_idIHS'],
-
-              'local_id' =>
-              // $payloadRequest['local_id'] ?? '',
-              // $shellMed['id_local'] ?? '',
-              $idLocal,
-
-              'petugas_idIHS' =>
-              $payloadDispense['performer_idIHS'],
-
-              'petugas_nama' =>
-              $payloadDispense['performer_nama'],
-
-              'petugas_ambil_idIHS' =>
-              // $shellMed['ihs_petugas_ambil'] ?? '',
-              $payloadDispense['performer_idIHS'] ?? '',
-
-              'petugas_ambil_nama' =>
-              // $shellMed['petugas_ambil_nama'] ?? '',
-              $payloadDispense['performer_nama'] ?? '',
-
-              'created_at' => date('Y-m-d H:i:s'),
-              'updated_at' => date('Y-m-d H:i:s'),
-
-              'send_status' => 'P',
-
-              'payload' => json_encode(
-                $payloadRequest,
-                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-              ),
-
-            ])->execute();
-
-
-          // ======================================
-          // INSERT MEDICATION DISPENSE
-          // ======================================
-
-          $dbLocal->createCommand()
-            ->insert('ssht_medication_dispense', [
-
-              'medicationdispense_idIHS' => '',
-
-              'medication_idIHS' => '',
-
-              // Akan diisi setelah MedicationRequest berhasil dikirim
-              'medicationrequest_idIHS' => '',
-
-              'encounter_idIHS' =>
-              $payloadDispense['encounter_idIHS'],
-
-              'identifier_noresep' =>
-              $payloadDispense['identifier_noresep'],
-
-              'identifier_noresep_index' =>
-              $payloadDispense['identifier_noresep_index'],
-
-              'rm' =>
-              $payloadDispense['rm'],
-
-              'subject_idIHS' =>
-              $payloadDispense['patient_idIHS'],
-
-              'dok' =>
-              $payloadDispense['dok'],
-
-              'requester_idIHS' =>
-              $payloadDispense['practition_idIHS'],
-
-              'local_id' =>
-              // $payloadDispense['local_id'] ?? '',
-              // $shellMed['id_local'] ?? '',
-              $idLocal,
-
-              'petugas_idIHS' =>
-              $payloadDispense['performer_idIHS'],
-
-              'petugas_nama' =>
-              $payloadDispense['performer_nama'],
-
-              'petugas_ambil_idIHS' =>
-              // $shellMed['ihs_petugas_ambil'] ?? '',
-              $payloadDispense['performer_idIHS'],
-
-              'petugas_ambil_nama' =>
-              // $shellMed['petugas_ambil_nama'] ?? '',
-              $payloadDispense['performer_nama'],
-
-              'created_at' => date('Y-m-d H:i:s'),
-              'updated_at' => date('Y-m-d H:i:s'),
-
-              'send_status' => 'P',
-
-              'payload' => json_encode(
-                $payloadDispense,
-                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-              ),
-
-            ])->execute();
-
-
-          echo "[SUCCESS] Payload tersimpan: "
-            . $payloadRequest['identifier_noresep_index']
-            . "\n";
-        } catch (\yii\db\IntegrityException $e) {
-
-          echo "[SKIP] Data sudah ada: "
-            . $payloadRequest['identifier_noresep_index']
-            . "\n";
-
-          continue;
+            echo "[UPDATE DISPENSE] {$identifierIndex}\n";
+          } else {
+            echo "[SKIP DISPENSE - ALREADY SENT] {$identifierIndex}\n";
+          }
         } catch (\Throwable $e) {
-
-          echo "[ERROR] "
-            . $e->getMessage()
-            . "\n";
+          echo "[ERROR] {$identifierIndex}: "
+            . $e->getMessage() . "\n";
 
           continue;
         }
+
+        // try {
+        //
+        //   // ======================================
+        //   // INSERT MEDICATION REQUEST
+        //   // ======================================
+        //
+        //   $dbLocal->createCommand()
+        //     ->insert('ssht_medication_request', [
+        //
+        //       'medicationrequest_idIHS' => '',
+        //
+        //       'medication_idIHS' => '',
+        //
+        //       'encounter_idIHS' =>
+        //       $payloadRequest['encounter_idIHS'],
+        //
+        //       'identifier_noresep' =>
+        //       $payloadRequest['identifier_noresep'],
+        //
+        //       'identifier_noresep_index' =>
+        //       $payloadRequest['identifier_noresep_index'],
+        //
+        //       'rm' =>
+        //       $payloadRequest['rm'],
+        //
+        //       'subject_idIHS' =>
+        //       $payloadRequest['patient_idIHS'],
+        //
+        //       'dok' =>
+        //       $payloadRequest['dok'],
+        //
+        //       'requester_idIHS' =>
+        //       $payloadRequest['practition_idIHS'],
+        //
+        //       'local_id' =>
+        //       // $payloadRequest['local_id'] ?? '',
+        //       // $shellMed['id_local'] ?? '',
+        //       $idLocal,
+        //
+        //       'petugas_idIHS' =>
+        //       $payloadDispense['performer_idIHS'],
+        //
+        //       'petugas_nama' =>
+        //       $payloadDispense['performer_nama'],
+        //
+        //       'petugas_ambil_idIHS' =>
+        //       // $shellMed['ihs_petugas_ambil'] ?? '',
+        //       $payloadDispense['performer_idIHS'] ?? '',
+        //
+        //       'petugas_ambil_nama' =>
+        //       // $shellMed['petugas_ambil_nama'] ?? '',
+        //       $payloadDispense['performer_nama'] ?? '',
+        //
+        //       'created_at' => date('Y-m-d H:i:s'),
+        //       'updated_at' => date('Y-m-d H:i:s'),
+        //
+        //       'send_status' => 'P',
+        //
+        //       'payload' => json_encode(
+        //         $payloadRequest,
+        //         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        //       ),
+        //
+        //     ])->execute();
+        //
+        //
+        //   // ======================================
+        //   // INSERT MEDICATION DISPENSE
+        //   // ======================================
+        //
+        //   $dbLocal->createCommand()
+        //     ->insert('ssht_medication_dispense', [
+        //
+        //       'medicationdispense_idIHS' => '',
+        //
+        //       'medication_idIHS' => '',
+        //
+        //       // Akan diisi setelah MedicationRequest berhasil dikirim
+        //       'medicationrequest_idIHS' => '',
+        //
+        //       'encounter_idIHS' =>
+        //       $payloadDispense['encounter_idIHS'],
+        //
+        //       'identifier_noresep' =>
+        //       $payloadDispense['identifier_noresep'],
+        //
+        //       'identifier_noresep_index' =>
+        //       $payloadDispense['identifier_noresep_index'],
+        //
+        //       'rm' =>
+        //       $payloadDispense['rm'],
+        //
+        //       'subject_idIHS' =>
+        //       $payloadDispense['patient_idIHS'],
+        //
+        //       'dok' =>
+        //       $payloadDispense['dok'],
+        //
+        //       'requester_idIHS' =>
+        //       $payloadDispense['practition_idIHS'],
+        //
+        //       'local_id' =>
+        //       // $payloadDispense['local_id'] ?? '',
+        //       // $shellMed['id_local'] ?? '',
+        //       $idLocal,
+        //
+        //       'petugas_idIHS' =>
+        //       $payloadDispense['performer_idIHS'],
+        //
+        //       'petugas_nama' =>
+        //       $payloadDispense['performer_nama'],
+        //
+        //       'petugas_ambil_idIHS' =>
+        //       // $shellMed['ihs_petugas_ambil'] ?? '',
+        //       $payloadDispense['performer_idIHS'],
+        //
+        //       'petugas_ambil_nama' =>
+        //       // $shellMed['petugas_ambil_nama'] ?? '',
+        //       $payloadDispense['performer_nama'],
+        //
+        //       'created_at' => date('Y-m-d H:i:s'),
+        //       'updated_at' => date('Y-m-d H:i:s'),
+        //
+        //       'send_status' => 'P',
+        //
+        //       'payload' => json_encode(
+        //         $payloadDispense,
+        //         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        //       ),
+        //
+        //     ])->execute();
+        //
+        //
+        //   echo "[SUCCESS] Payload tersimpan: "
+        //     . $payloadRequest['identifier_noresep_index']
+        //     . "\n";
+        // } catch (\yii\db\IntegrityException $e) {
+        //
+        //   echo "[SKIP] Data sudah ada: "
+        //     . $payloadRequest['identifier_noresep_index']
+        //     . "\n";
+        //
+        //   continue;
+        // } catch (\Throwable $e) {
+        //
+        //   echo "[ERROR] "
+        //     . $e->getMessage()
+        //     . "\n";
+        //
+        //   continue;
+        // }
       }
 
       // ==========================================
@@ -1274,6 +1455,7 @@ class SshtApiClientTestQueryController extends Controller
       // print_r(json_encode($payloadMedicationDispense, true));
     }
   }
+
   // /**
   //  * Run: php yii ssht-test-query/medication-ralan 2025-05-01 rm
   //  */
