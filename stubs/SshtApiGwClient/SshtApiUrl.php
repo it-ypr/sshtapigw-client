@@ -314,7 +314,22 @@ class SshtApiUrl
 
   // Allergy Intolerant
   public const ALLERGY_GET = "ssht/allergy/get";
-  public const ALLERGY_CREATE = "ssht/allergy/create";
+
+  /**
+   * Create ALLERGY_CREATE.
+   *
+   * Method: POST 
+   * URL: api/v1/ssht/allergy/create
+   * Body JSON:
+   * {
+   *   "encounter_idIHS": "string (required|uuid) - ID IHS encounter",
+   *   "category": "string (required|MedicationTypeRules) - tipe medication [(food, medication, environment or biologic)]",
+   *   "code": "string (required) - code allergy dari snomed-ct",
+   *   "display": "string (required) - display allergy dari snomed-ct"
+   * }
+   */
+  public const ALLERGY_CREATE = ["POST", "ssht/allergy/create"];
+
   public const ALLERGY_UPDATE = "ssht/allergy/update";
 
   // Service Request
@@ -935,6 +950,21 @@ class SshtApiUrl
    * }
    */
   public const MEDICATION_ADMINISTRATION_GET = ["GET", "ssht/medication-administration/get"];
+
+  // CARE PLAN
+  /**
+   * Create CarePlan Ralan.
+   *
+   * Method: POST 
+   * URL: api/v1/ssht/care-plan/ralan/create
+   *
+   * Body JSON:
+   * {
+   *   "encounter_idIHS": "string (required|UUID4) - (Example: d99eb2ec-889e-80d6-9976-4e0113c5401b)"
+   * }
+   */
+  public const CARE_PLAN_RALAN = ["POST", "ssht/care-plan/ralan/create"];
+
 
   // MISC
   public const CONSENT_CREATE = "ssht/misc/consent/create";

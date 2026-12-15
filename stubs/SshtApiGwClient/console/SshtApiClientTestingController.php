@@ -3,6 +3,7 @@
 namespace common\services\SshtApiGwClient\console;
 
 use common\services\SshtApiGwClient\extensions\resources\SshtConditionService;
+use common\services\SshtApiGwClient\extensions\resources\SshtMedicationService;
 use common\services\SshtApiGwClient\mapping\SshtApiQueryMapping;
 use common\services\SshtApiGwClient\SshtApiBase;
 use common\services\SshtApiGwClient\SshtApiDebugger;
@@ -1356,5 +1357,346 @@ class SshtApiClientTestingController extends Controller
     );
 
     print_r($res);
+  }
+
+  /**
+   * php yii ssht-api-client-testing/sync-medication-by-id-local $rob_id_local
+   *
+   * example:
+   * id: '32550'
+   */
+  public function actionSyncMedicationByIdLocal(
+    string $id_local,
+  ): void {
+
+    $medicationService = new SshtMedicationService();
+
+    $medicationResult = $medicationService->syncByLocalId(
+      $id_local
+    );
+
+    $medicationResult = ["success" => true, "duplicate" => false];
+
+    if ($medicationResult['success'] ?? false) {
+
+      print_r(
+        '[SUCCESS]: ' .
+          'Obat berhasil sync Medication SSHT. '
+          . 'Medication ID IHS: '
+          . ($medicationResult['medication_idIHS'] ?? '-')
+      );
+    } elseif ($medicationResult['duplicate'] ?? false) {
+
+      print_r(
+        '[ERROR]: ',
+        'Medication duplicate di SSHT.'
+      );
+    }
+  }
+
+  /**
+   * php yii ssht-api-client-testing/test-single-allergy $encounterIdIHS $category $code $display
+   *
+   */
+  public function actionTestSingleAllergy(
+    string $encounterIdIHS,
+    string $category,
+    string $code,
+    string $display
+  ): void {
+
+    $dbLocal = Yii::$app->sshtAPIdb;
+
+    $payload = [
+      "encounter_idIHS" => $encounterIdIHS,
+      "category" => $category,
+      "code" => $code,
+      "display" => $display
+    ];
+
+    $resAllergy = SshtApiBase::request(
+      SshtApiUrl::ALLERGY_CREATE,
+      [
+        "json" => $payload
+      ]
+    );
+
+    $res = json_decode(
+      (string) $resAllergy->getBody(),
+      true
+    );
+
+    print_r($res);
+
+    if (
+      isset($res['status']) &&
+      $res['status'] == 'true'
+    ) {
+      $dataApi = $res['data'] ?? [];
+
+      $aleIdIhs = $dataApi['allergy_idIHS'] ?? null;
+      $now = date('Y-m-d H:i:s');
+
+      try {
+        $dbLocal
+          ->createCommand()
+          ->insert('ssht_allergyintolerance', [
+            'allergy_idIHS' =>
+            $aleIdIhs,
+
+            'encounter_idIHS' =>
+            $dataApi['encounter_idIHS'],
+
+            'category' =>
+            $dataApi['category'],
+
+            'code' =>
+            $dataApi['code'] ?? null,
+
+            'text' =>
+            $dataApi['text'] ?? null,
+
+            // 'rm' => $rm,
+
+            // 'dok' =>
+            // $dataApi['dok'] ?? null,
+
+            'rm' =>
+            $dataApi['patient_idIHS'] ?? null,
+
+            'dok' =>
+            $dataApi['practitioner_idIHS'] ?? null,
+
+            'date' => $dataApi['date'],
+
+            'created_at' => $now,
+
+            'updated_at' => $now,
+          ])
+          ->execute();
+
+        $this->stdout(
+          "[+] Sukses AllergyIntolerance" .
+            "{$payload['code']} - {$payload['display']}, " .
+            // "Rm: {$rm}, " .
+            "allergy_idIHS: {$aleIdIhs}\n"
+        );
+      } catch (\Throwable $e) {
+        $this->stdout(
+          "[+] Gagal Save atau Duplicate Allergy, " .
+            "{$payload['encounter_idIHS']}, " .
+            "{$payload['code']}\n"
+        );
+      }
+    }
+  }
+
+  /**
+   * php yii ssht-api-client-testing/test-single-clinical-impres-riwayat-penyakit $encounterIdIHS $summary $rm $dok
+   *
+   */
+  public function actionTestSingleClinicalImpresRiwayatPenyakit(
+    string $encounterIdIHS,
+    string $summary,
+    string $rm,
+    string $dok
+  ): void {
+
+    $dbLocal = Yii::$app->sshtAPIdb;
+
+    $payload = [
+      "encounter_idIHS" => $encounterIdIHS,
+      "summary" => $summary,
+      "rm" => $rm,
+      "dok" => $dok
+    ];
+
+    $resClinicalImpres = SshtApiBase::request(
+      SshtApiUrl::CLINICAL_IMPRESSION_RIWAYAT_PENYAKIT_CREATE,
+      [
+        "json" => $payload
+      ]
+    );
+
+    $res = json_decode(
+      (string) $resClinicalImpres->getBody(),
+      true
+    );
+
+    print_r($res);
+
+    if (
+      isset($res['status']) &&
+      $res['status'] == 'true'
+    ) {
+      $dataApi = $res['data'] ?? [];
+
+      $cliIdIhs = $dataApi['clinicalimpression_idIHS'] ?? null;
+      $now = date('Y-m-d H:i:s');
+
+      // "clinicalimpression_idIHS" => $jsonData['id'] ?? "",
+      // "clinicalimpression_identifier" => isset($jsonData['identifier'][0]['value'])
+      // "encounter_idIHS" => isset($jsonData['encounter']['reference'])
+      // "code" => $jsonData["code"]["coding"][0]["code"],
+      // "display" => $jsonData["code"]["coding"][0]["display"],
+      // "system" => $jsonData["code"]["coding"][0]["system"],
+      // "finding" => isset($jsonData['finding'])
+      // "investigation" => isset($jsonData['investigation'])
+      // "problem" => isset($jsonData['problem'])
+      // "prognosis_code" => isset($jsonData["prognosisCodeableConcept"])
+      // "prognosis_display" => isset($jsonData["prognosisCodeableConcept"])
+      // "prognosis_system" => isset($jsonData["prognosisCodeableConcept"])
+      // "summary" => $jsonData['summary'],
+      // "rm" => $data->patient->rm,
+      // "dok" => $data->practitioner->dok,
+      // "subject_idIHS" => Resources::getIhsNumber($jsonData['subject']['reference']) ?? "",
+      // "practition_idIHS" => Resources::getIhsNumber($jsonData['assessor']['reference']) ?? "",
+      // "date" => Resources::datetimeFormatSave($jsonData['date']) ?? "",
+      // "status" => $jsonData['status'] ?? ""
+
+      try {
+        $dbLocal
+          ->createCommand()
+          ->insert('ssht_clinicalimpression', [
+            'clinicalimpression_idIHS' =>
+            $cliIdIhs,
+
+            'clinicalimpression_identifier' =>
+            $dataApi['clinicalimpression_identifier'],
+
+            'encounter_idIHS' =>
+            $dataApi['encounter_idIHS'],
+
+            'code' =>
+            $dataApi['code'] ?? null,
+
+            'display' =>
+            $dataApi['display'] ?? null,
+
+            'system' => $dataApi['system'] ?? null,
+
+            'summary' =>
+            $dataApi['summary'] ?? null,
+
+            'date' => $dataApi['date'],
+
+            'created_at' => $now,
+
+            'updated_at' => $now,
+          ])
+          ->execute();
+
+        $this->stdout(
+          "[+] Sukses clinicalImpression" .
+            "{$payload['code']} - {$payload['display']}, " .
+            // "Rm: {$rm}, " .
+            "clinicalimpression_idIHS: {$cliIdIhs}\n"
+        );
+      } catch (\Throwable $e) {
+        $this->stdout(
+          "[+] Gagal Save atau Duplicate ClinicalImpression, \n" .
+            "Encounter: {$payload['encounter_idIHS']}\n" .
+            "Summary: {$payload['summary']}\n"
+        );
+      }
+    }
+  }
+
+  /**
+   * php yii ssht-api-client-testing/test-single-care-plan-ralan $encounterIdIHS
+   *
+   */
+  public function actionTestSingleCarePlanRalan(
+    string $encounterIdIHS,
+  ): void {
+
+    $dbLocal = Yii::$app->sshtAPIdb;
+
+    $payload = [
+      "encounter_idIHS" => $encounterIdIHS,
+    ];
+
+    $resCarePlan = SshtApiBase::request(
+      SshtApiUrl::CARE_PLAN_RALAN,
+      [
+        "json" => $payload
+      ]
+    );
+
+    $res = json_decode(
+      (string) $resCarePlan->getBody(),
+      true
+    );
+
+    print_r($res);
+
+    if (
+      isset($res['status']) &&
+      $res['status'] == 'true'
+    ) {
+      $dataApi = $res['data'] ?? [];
+
+      $careplanIdIhs = $dataApi['careplan_idIHS'] ?? null;
+      $now = date('Y-m-d H:i:s');
+
+
+      // "careplan_idIHS" => $jsonData['id'] ?? "",
+      // "encounter_idIHS" => Resources::getIhsNumber($jsonData['encounter']['reference']) ?? "",
+      // "category_code" => $jsonData['category'][0]['coding'][0]['code'],
+      // "category_display" => $jsonData['category'][0]['coding'][0]['display'],
+      // "description" => $jsonData['description'],
+      // "rm" => $data->patient->rm,
+      // "dok" => $data->practitioner->dok,
+      // "subject_idIHS" => Resources::getIhsNumber($jsonData['subject']['reference']) ?? "",
+      // "practition_idIHS" => Resources::getIhsNumber($jsonData['author']['reference']) ?? "",
+      // "date" => Resources::datetimeFormatSave($jsonData['created']) ?? "",
+      // "intent" => $jsonData['intent'] ?? "",
+      // "status" => $jsonData['status'] ?? ""
+
+      try {
+        $dbLocal
+          ->createCommand()
+          ->insert('ssht_careplan', [
+            'careplan_idIHS' =>
+            $careplanIdIhs,
+
+            'encounter_idIHS' =>
+            $dataApi['encounter_idIHS'],
+
+            'category_code' =>
+            $dataApi['category_code'] ?? null,
+
+            'category_display' =>
+            $dataApi['category_display'] ?? null,
+
+            // 'system' => $dataApi['system'] ?? null,
+
+            'intent' =>
+            $dataApi['intent'] ?? null,
+
+            'status' =>
+            $dataApi['status'] ?? null,
+
+            'date' => $dataApi['date'],
+
+            'created_at' => $now,
+
+            'updated_at' => $now,
+          ])
+          ->execute();
+
+        $this->stdout(
+          "[+] Sukses CarePlan Ralan" .
+            "Encounter: {$payload['encounter_idIHS']}\n" .
+            // "Rm: {$rm}, " .
+            "careplan_idIHS: {$careplanIdIhs}\n"
+        );
+      } catch (\Throwable $e) {
+        $this->stdout(
+          "[+] Gagal Save atau Duplicate CarePlan Ralan\n" .
+            "Encounter: {$payload['encounter_idIHS']}\n"
+        );
+      }
+    }
   }
 }
