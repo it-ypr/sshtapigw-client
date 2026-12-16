@@ -1699,4 +1699,187 @@ class SshtApiClientTestingController extends Controller
       }
     }
   }
+
+  /**
+   * php yii ssht-api-client-testing/test-single-nutrition-order-ralan $encounterIdIHS $rm $dok
+   *
+   */
+  public function actionTestSingleNutritionOrderRalan(
+    string $encounterIdIHS,
+    string $rm,
+    string $dok,
+    string $excludeFood = []
+  ): void {
+
+    $dbLocal = Yii::$app->sshtAPIdb;
+
+    $excludeFoods = [];
+
+    if (is_array($excludeFood) && !empty($excludeFood)) {
+      $excludeFoods = [
+        "exclude_food" => $excludeFood
+      ];
+    }
+
+    $payload = array_merge([
+      "encounter_idIHS" => $encounterIdIHS,
+      "rm" => $rm,
+      "dok" => $dok,
+    ], $excludeFoods);
+
+    $resNutritionOrder = SshtApiBase::request(
+      SshtApiUrl::NUTRITION_ORDER_CREATE,
+      [
+        "json" => $payload
+      ]
+    );
+
+    $res = json_decode(
+      (string) $resNutritionOrder->getBody(),
+      true
+    );
+
+    print_r($res);
+
+    if (
+      isset($res['status']) &&
+      $res['status'] == 'true'
+    ) {
+      $dataApi = $res['data'] ?? [];
+
+      $nutritionOrderIdIhs = $dataApi['id'] ?? null;
+      $now = date('Y-m-d H:i:s');
+
+      try {
+        //   $dbLocal
+        //     ->createCommand()
+        //     ->insert('ssht_careplan', [
+        //       'careplan_idIHS' =>
+        //       $careplanIdIhs,
+        //
+        //       'encounter_idIHS' =>
+        //       $dataApi['encounter_idIHS'],
+        //
+        //       'category_code' =>
+        //       $dataApi['category_code'] ?? null,
+        //
+        //       'category_display' =>
+        //       $dataApi['category_display'] ?? null,
+        //
+        //       // 'system' => $dataApi['system'] ?? null,
+        //
+        //       'intent' =>
+        //       $dataApi['intent'] ?? null,
+        //
+        //       'status' =>
+        //       $dataApi['status'] ?? null,
+        //
+        //       'date' => $dataApi['date'],
+        //
+        //       'created_at' => $now,
+        //
+        //       'updated_at' => $now,
+        //     ])
+        //     ->execute();
+
+        $this->stdout(
+          "[+] Sukses NutritionOrder Ralan" .
+            "Encounter: {$payload['encounter_idIHS']}\n" .
+            // "Rm: {$rm}, " .
+            "nutritionOrderIdIhs: {$nutritionOrderIdIhs}\n"
+        );
+      } catch (\Throwable $e) {
+        $this->stdout(
+          "[+] Gagal Save atau Duplicate NutritionOrder Ralan\n" .
+            "Encounter: {$payload['encounter_idIHS']}\n"
+        );
+      }
+    }
+  }
+
+  /**
+   * php yii ssht-api-client-testing/test-single-composition-diet-ralan $encounterIdIHS $rm $dok
+   *
+   */
+  public function actionTestSingleCompositionDietRalan(
+    string $encounterIdIHS,
+    string $text,
+  ): void {
+
+    $dbLocal = Yii::$app->sshtAPIdb;
+
+    $payload = [
+      "encounter_idIHS" => $encounterIdIHS,
+      "text" => $text,
+    ];
+
+    $resNutritionOrder = SshtApiBase::request(
+      SshtApiUrl::COMPOSITION_DIET_CREATE,
+      [
+        "json" => $payload
+      ]
+    );
+
+    $res = json_decode(
+      (string) $resNutritionOrder->getBody(),
+      true
+    );
+
+    print_r($res);
+
+    if (
+      isset($res['status']) &&
+      $res['status'] == 'true'
+    ) {
+      $dataApi = $res['data'] ?? [];
+
+      $nutritionOrderIdIhs = $dataApi['id'] ?? null;
+      $now = date('Y-m-d H:i:s');
+
+      try {
+        //   $dbLocal
+        //     ->createCommand()
+        //     ->insert('ssht_careplan', [
+        //       'careplan_idIHS' =>
+        //       $careplanIdIhs,
+        //
+        //       'encounter_idIHS' =>
+        //       $dataApi['encounter_idIHS'],
+        //
+        //       'category_code' =>
+        //       $dataApi['category_code'] ?? null,
+        //
+        //       'category_display' =>
+        //       $dataApi['category_display'] ?? null,
+        //
+        //       // 'system' => $dataApi['system'] ?? null,
+        //
+        //       'intent' =>
+        //       $dataApi['intent'] ?? null,
+        //
+        //       'status' =>
+        //       $dataApi['status'] ?? null,
+        //
+        //       'date' => $dataApi['date'],
+        //
+        //       'created_at' => $now,
+        //
+        //       'updated_at' => $now,
+        //     ])
+        //     ->execute();
+
+        $this->stdout(
+          "[+] Sukses Composition-Diet Ralan" .
+            "Encounter: {$payload['encounter_idIHS']}\n" .
+            // "Rm: {$rm}, " .
+            "nutritionOrderIdIhs: {$nutritionOrderIdIhs}\n"
+        );
+      } catch (\Throwable $e) {
+        $this->stdout(
+          "[+] Gagal Save atau Duplicate Composition-Diet Ralan\n" .
+            "Encounter: {$payload['encounter_idIHS']}\n"
+        );
+      }
+    }
+  }
 }

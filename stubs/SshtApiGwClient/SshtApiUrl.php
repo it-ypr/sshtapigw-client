@@ -309,8 +309,45 @@ class SshtApiUrl
   // Compostition
   public const COMPOSITION_GET = "ssht/composition/get";
   public const COMPOSITION_CREATE = "ssht/composition/create";
-  public const COMPOSITION_DIET_CREATE = ['POST', 'ssht/composition/create'];
+
+  /**
+   * Create Compostition Diet.
+   *
+   * Method: POST
+   * URL: api/v1/ssht/composition/diet/create
+   * Body JSON:
+   * {
+   *    "encounter_idIHS": "string|uuid (required) - ID encounter IHS",
+   *    "text": "string (required|max:255) - teks observasi"
+   * }
+   */
+  public const COMPOSITION_DIET_CREATE = ['POST', 'ssht/composition/diet/create'];
   public const COMPOSITION_UPDATE = "ssht/composition/update";
+
+  // NutritionOrder
+  /**
+   * Create NutritionOrder.
+   *
+   * Method: POST 
+   * URL: api/v1/ssht/nutrition-order/create
+   * Body JSON:
+   * {
+   *   "encounter_idIHS": "string (required|uuid) - ID IHS encounter",
+   *   "rm": "string (required) - rm pasien"
+   *   "dok": "string (required) - kode lokal dokter",
+   *   "exclude_food": (sometimes/optional) [
+   *       {
+   *          "code": "string (required|string) - kode snomed",
+   *          "display": "string (required|string) - snomed display",
+   *          "system": "string (required|string|max:255) - sistem url snomed",
+   *       }
+   *    ],
+   * }
+   *
+   *  - exclude_food: (optional) tapi kalau ada maka harus bertipe array 
+   * 
+   */
+  public const NUTRITION_ORDER_CREATE = ["POST", "ssht/nutrition-order/create"];
 
   // Allergy Intolerant
   public const ALLERGY_GET = "ssht/allergy/get";
