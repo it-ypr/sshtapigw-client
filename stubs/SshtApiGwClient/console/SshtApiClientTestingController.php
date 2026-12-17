@@ -1708,7 +1708,7 @@ class SshtApiClientTestingController extends Controller
     string $encounterIdIHS,
     string $rm,
     string $dok,
-    string $excludeFood = []
+    $excludeFood = []
   ): void {
 
     $dbLocal = Yii::$app->sshtAPIdb;
@@ -1766,11 +1766,11 @@ class SshtApiClientTestingController extends Controller
             'intent' =>
             $dataApi['intent'] ?? null,
 
-            'excludeFoodModifier' => $jsonData['excludeFoodModifier'] ?? '',
+            'excludeFoodModifier' => json_encode($dataApi['excludeFoodModifier']) ?? '',
 
-            'oralDiet_nutrient' => $dataApi['oralDiet']['nutrient'] ?? '',
+            'oralDiet_nutrient' => json_encode($dataApi['oralDiet']['nutrient']) ?? '',
 
-            'oralDiet_type' => $dataApi['oralDiet']['type'] ?? '',
+            'oralDiet_type' => json_encode($dataApi['oralDiet']['type']) ?? '',
 
             'dateTime' => $dataApi['dateTime'],
 
@@ -1796,7 +1796,7 @@ class SshtApiClientTestingController extends Controller
   }
 
   /**
-   * php yii ssht-api-client-testing/test-single-composition-diet-ralan $encounterIdIHS $text
+   * php yii ssht-api-client-testing/test-single-composition-diet-ralan $encounterIdIHS $text 
    *
    */
   public function actionTestSingleCompositionDietRalan(
@@ -1851,7 +1851,7 @@ class SshtApiClientTestingController extends Controller
 
             'text' => $payload['text'],
 
-            'json' => $dataApi,
+            'json' => json_encode($dataApi, JSON_UNESCAPED_UNICODE),
 
             'created_at' => $now,
 
