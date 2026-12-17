@@ -1747,40 +1747,38 @@ class SshtApiClientTestingController extends Controller
     ) {
       $dataApi = $res['data'] ?? [];
 
-      $nutritionOrderIdIhs = $dataApi['id'] ?? null;
+      $nutritionOrderIdIhs = $dataApi['nutrition_order_idIHS'] ?? null;
       $now = date('Y-m-d H:i:s');
 
       try {
-        //   $dbLocal
-        //     ->createCommand()
-        //     ->insert('ssht_careplan', [
-        //       'careplan_idIHS' =>
-        //       $careplanIdIhs,
-        //
-        //       'encounter_idIHS' =>
-        //       $dataApi['encounter_idIHS'],
-        //
-        //       'category_code' =>
-        //       $dataApi['category_code'] ?? null,
-        //
-        //       'category_display' =>
-        //       $dataApi['category_display'] ?? null,
-        //
-        //       // 'system' => $dataApi['system'] ?? null,
-        //
-        //       'intent' =>
-        //       $dataApi['intent'] ?? null,
-        //
-        //       'status' =>
-        //       $dataApi['status'] ?? null,
-        //
-        //       'date' => $dataApi['date'],
-        //
-        //       'created_at' => $now,
-        //
-        //       'updated_at' => $now,
-        //     ])
-        //     ->execute();
+        $dbLocal
+          ->createCommand()
+          ->insert('ssht_nutrition_order', [
+            'nutrition_order_idIHS' =>
+            $nutritionOrderIdIhs,
+
+            'encounter_idIHS' =>
+            $dataApi['encounter_idIHS'],
+
+            'status' =>
+            $dataApi['status'] ?? null,
+
+            'intent' =>
+            $dataApi['intent'] ?? null,
+
+            'excludeFoodModifier' => $jsonData['excludeFoodModifier'] ?? '',
+
+            'oralDiet_nutrient' => $dataApi['oralDiet']['nutrient'] ?? '',
+
+            'oralDiet_type' => $dataApi['oralDiet']['type'] ?? '',
+
+            'dateTime' => $dataApi['dateTime'],
+
+            'created_at' => $now,
+
+            'updated_at' => $now,
+          ])
+          ->execute();
 
         $this->stdout(
           "[+] Sukses NutritionOrder Ralan" .
@@ -1798,7 +1796,7 @@ class SshtApiClientTestingController extends Controller
   }
 
   /**
-   * php yii ssht-api-client-testing/test-single-composition-diet-ralan $encounterIdIHS $rm $dok
+   * php yii ssht-api-client-testing/test-single-composition-diet-ralan $encounterIdIHS $text
    *
    */
   public function actionTestSingleCompositionDietRalan(
@@ -1833,50 +1831,150 @@ class SshtApiClientTestingController extends Controller
     ) {
       $dataApi = $res['data'] ?? [];
 
-      $nutritionOrderIdIhs = $dataApi['id'] ?? null;
+      $compositionIdIHS = $dataApi['id'] ?? null;
       $now = date('Y-m-d H:i:s');
 
       try {
-        //   $dbLocal
-        //     ->createCommand()
-        //     ->insert('ssht_careplan', [
-        //       'careplan_idIHS' =>
-        //       $careplanIdIhs,
-        //
-        //       'encounter_idIHS' =>
-        //       $dataApi['encounter_idIHS'],
-        //
-        //       'category_code' =>
-        //       $dataApi['category_code'] ?? null,
-        //
-        //       'category_display' =>
-        //       $dataApi['category_display'] ?? null,
-        //
-        //       // 'system' => $dataApi['system'] ?? null,
-        //
-        //       'intent' =>
-        //       $dataApi['intent'] ?? null,
-        //
-        //       'status' =>
-        //       $dataApi['status'] ?? null,
-        //
-        //       'date' => $dataApi['date'],
-        //
-        //       'created_at' => $now,
-        //
-        //       'updated_at' => $now,
-        //     ])
-        //     ->execute();
+        $dbLocal
+          ->createCommand()
+          ->insert('ssht_composition', [
+            'composition_idIHS' =>
+            $compositionIdIHS,
+
+            'encounter_idIHS' =>
+            $payload['encounter_idIHS'],
+
+            'status' =>
+            $dataApi['status'] ?? null,
+
+            'date' => $dataApi['date'],
+
+            'text' => $payload['text'],
+
+            'json' => $dataApi,
+
+            'created_at' => $now,
+
+            'updated_at' => $now,
+          ])
+          ->execute();
 
         $this->stdout(
           "[+] Sukses Composition-Diet Ralan" .
             "Encounter: {$payload['encounter_idIHS']}\n" .
             // "Rm: {$rm}, " .
-            "nutritionOrderIdIhs: {$nutritionOrderIdIhs}\n"
+            "compositionIdIHS: {$compositionIdIHS}\n"
         );
       } catch (\Throwable $e) {
         $this->stdout(
-          "[+] Gagal Save atau Duplicate Composition-Diet Ralan\n" .
+          "[+] Gagal Save atau Duplicate Composition-Diet\n" .
+            "Encounter: {$payload['encounter_idIHS']}\n"
+        );
+      }
+    }
+  }
+
+  /**
+   * php yii ssht-api-client-testing/test-single-imunisasi-ralan $encounterIdIHS
+   *
+   */
+  public function actionTestSingleImunisasiRalan(
+    string $encounterIdIHS,
+    string $petugasIdIHS,
+    string $locationIdIHS,
+    string $locationNama,
+    string $vacineData,
+    string $vacineLotNumber,
+    string $vacineExpiry,
+    string $procedureTime,
+    string $procedureIterasi,
+    string $procedureReason,
+  ): void {
+
+    $dbLocal = Yii::$app->sshtAPIdb;
+
+    $payload = [
+      "encounter_idIHS" => $encounterIdIHS,
+      "petugas_idIHS" => $petugasIdIHS,
+      "location_idIHS" => $locationIdIHS,
+      "location_nama" => $locationNama,
+      "vacine_data" => $vacineData,
+      "vacine_lotNumber" => $vacineLotNumber,
+      "vacine_expiry" => $vacineExpiry,
+      "procedure_time" => $procedureTime,
+      "procedure_iterasi" => $procedureIterasi,
+      "procedure_reason" => $procedureReason,
+    ];
+
+    $resImunization = SshtApiBase::request(
+      SshtApiUrl::IMUNIZATION_CREATE,
+      [
+        "json" => $payload
+      ]
+    );
+
+    $res = json_decode(
+      (string) $resImunization->getBody(),
+      true
+    );
+
+    print_r($res);
+
+    if (
+      isset($res['status']) &&
+      $res['status'] == 'true'
+    ) {
+      $dataApi = $res['data'] ?? [];
+
+      $imunizationIdIhs = $dataApi['imunization_idIHS'] ?? null;
+      $now = date('Y-m-d H:i:s');
+
+      try {
+        $dbLocal
+          ->createCommand()
+          ->insert('ssht_immunization', [
+            "imunization_idIHS" => $dataApi['imunization_idIHS'] ?? "",
+            "encounter_idIHS" => $dataApi['encounter_idIHS'] ?? "",
+            "expiration_date" => $dataApi['expiration_date'] ?? "",
+            "location_idIHS" => $dataApi['location_idIHS'] ?? "",
+
+            "lotNumber" => $dataApi["lotNumber"] ?? "",
+
+            "occurrenceDateTime" => $dataApi["occuranceDateTime"] ?? "",
+
+            "recorded" => $dataApi["recorded"] ?? "",
+
+            "kfa_code" => $dataApi["vaccine"]["kfa_code"] ?? "",
+            "kfa_display" => $dataApi["vaccine"]["kfa_display"] ?? "",
+            "kfa_system" => $dataApi["vaccine"]["kfa_system"] ?? "",
+
+            "cvxg_code" => $dataApi["vaccine"]["cvxg_code"] ?? "",
+            "cvxg_display" => $dataApi["vaccine"]["cvxg_display"] ?? "",
+            "cvxg_system" => $dataApi["vaccine"]["cvxg_system"] ?? "",
+
+            "cvxn_code" => $dataApi["vaccine"]["cvxn_code"] ?? "",
+            "cvxn_display" => $dataApi["vaccine"]["cvxg_display"] ?? "",
+            "cvxn_system" => $dataApi["vaccine"]["cvxn_system"] ?? "",
+
+            "reasonCode" => $dataApi["reasonCode"] ?? "",
+
+            'date' => $dataApi['date'],
+
+            'created_at' => $now,
+
+            'updated_at' => $now,
+          ])
+          ->execute();
+
+        $this->stdout(
+          "[+] Sukses Imunization" .
+            "Encounter: {$payload['encounter_idIHS']}\n" .
+            // "Rm: {$rm}, " .
+            "Imunization_idIHS: {$imunizationIdIhs}\n"
+        );
+      } catch (\Throwable $e) {
+        $this->stdout(
+          "[+] Gagal Save atau Duplicate Imunization\n" .
             "Encounter: {$payload['encounter_idIHS']}\n"
         );
       }
