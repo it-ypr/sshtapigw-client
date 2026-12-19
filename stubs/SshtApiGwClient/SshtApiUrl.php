@@ -637,6 +637,28 @@ class SshtApiUrl
    */
   public const IMUNIZATION_PATCH = ['POST', 'ssht/imunization/patch'];
 
+  // EpisodeOfCare
+  /**
+   * Create Episode Of Care.
+   *
+   * Method: POST
+   * URL: api/v1/ssht/episode-ofcare
+   *
+   * Body JSON:
+   * {
+   *    "patient_idIHS": "string (required|size:12) - ID IHS pasien",
+   *    "patient_nama": "string (required|min:1) - Nama pasien",
+   *    "patient_rm": "string (required|size:10) - Nomor rekam medis pasien",
+   *    "condition_code": "string (required|min:1) - Kode kondisi",
+   *    "condition_display": "string (required|min:1) - Nama / deskripsi kondisi",
+   *    "condition_system": "string (required|size:255) - Sistem kode kondisi",
+   *    "date_start": "string (required|date) - Tanggal mulai episode of care",
+   *    "status": "string (required) - Status episode of care ['active' or 'finished']"
+   * }
+   */
+  public const EPISODE_OF_CARE_CREATE = ['POST', 'ssht/episode-ofcare/create'];
+
+
   // MEDICATION
   /**
    * Create Medication

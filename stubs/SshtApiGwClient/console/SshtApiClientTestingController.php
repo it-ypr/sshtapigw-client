@@ -1980,4 +1980,94 @@ class SshtApiClientTestingController extends Controller
       }
     }
   }
+
+  /**
+   * php yii ssht-api-client-testing/test-single-episodeofcare-ralan $patient_idIHS $patient_nama $patient_rm $condition_code $condition_display $date_start $status
+   *
+   */
+  public function actionTestSingleEpisodeofcareRalan(
+    string $patient_idIHS,
+    string $patient_nama,
+    string $patient_rm,
+    string $condition_code,
+    string $condition_display,
+    string $date_start,
+    string $status,
+  ): void {
+
+    $dbLocal = Yii::$app->sshtAPIdb;
+
+    // "system": "http://terminology.kemkes.go.id/CodeSystem/episodeofcare-type",
+    // "code": "ANC",
+    // "display": "Antenatal Care"
+
+    $payload = [
+      "patient_idIHS" => $patient_idIHS,
+      "patient_nama" => $patient_nama,
+      "patient_rm" => $patient_rm,
+      "condition_code" => $condition_code,
+      "condition_display" => $condition_display,
+      "condition_system" => "http://hl7.org/fhir/sid/icd-10",
+      "eoc_code" => "ANC",
+      "eoc_display" => "Antenatal Care",
+      "date_start" => $date_start,
+      "status" => $status
+    ];
+
+    $resEoc = SshtApiBase::request(
+      SshtApiUrl::EPISODE_OF_CARE_CREATE,
+      [
+        "json" => $payload
+      ]
+    );
+
+    $res = json_decode(
+      (string) $resEoc->getBody(),
+      true
+    );
+
+    print_r($res);
+
+    if (
+      isset($res['status']) &&
+      $res['status'] == 'true'
+    ) {
+      $dataApi = $res['data'] ?? [];
+
+      $eocidIHS = $dataApi['episodeofcare_idHS'] ?? null;
+      $now = date('Y-m-d H:i:s');
+
+      try {
+        $dbLocal
+          ->createCommand()
+          ->insert('ssht_episodeofcare', [
+            "episodeofcare_idHS" => $eocidIHS ?? "",
+            'date' => $dataApi['date'],
+            'episodeofcare_identifier' => $dataApi["episodeofcare_identifier"],
+            // 'subject_nama' => $dataApi['subject_nama'],
+            'subject_idIHS' => $dataApi['subject_idIHS'],
+            'organization_idIHS' => $dataApi['organization_idIHS'],
+            'status_history' => json_encode($dataApi['statusHistory']),
+            'date_start' => $dataApi['date_start'] ?? "",
+            'date_end' => $dataApi['date_end'] ?? "",
+            'status' => $dataApi['status'],
+
+            'created_at' => $now,
+            'updated_at' => $now,
+          ])
+          ->execute();
+
+        $this->stdout(
+          "[+] Sukses EpisodeOfCare" .
+            "EpisodeOfCare_idIHS: {$eocidIHS}\n"
+        );
+      } catch (\Throwable $e) {
+        $this->stdout(
+          "[+] Gagal Save atau Duplicate EpisodeOfCare\n" .
+            "Rm: {$payload['patient_rm']}\n" .
+            "date_start: {$payload['date_start']}\n"
+        );
+      }
+    }
+  }
 }
