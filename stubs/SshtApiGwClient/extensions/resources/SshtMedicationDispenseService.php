@@ -612,17 +612,45 @@ class SshtMedicationDispenseService
           ->from('ssht_medication_request')
           ->where([
             'identifier_noresep_index' => $identifier,
-            'send_status' => 'S',
+            // 'send_status' => 'S',
           ])
           ->one($this->dbLocal);
 
         if (
-          empty($medicationRequest) ||
+          empty($medicationRequest)
+          // empty($medicationRequest) ||
+          // empty($medicationRequest['medicationrequest_idIHS'])
+        ) {
+          // echo "[-] MedicationRequest belum berhasil dikirim: {$identifier}\n";
+          echo "[-] MedicationRequest tidak ditemukan: {$identifier}\n";
+          continue;
+        }
+
+        // Jika MedicationRequest berstatus M,
+        // MedicationDispense ikut menjadi M.
+        if ($medicationRequest['send_status'] === 'M') {
+
+          $this->dbLocal->createCommand()->update(
+            'ssht_medication_dispense',
+            [
+              'send_status' => 'M',
+              'send_error_message' => 'status di MedicationRequest: ' . $identifier . ' belum dimapping.',
+              'updated_at' => date('Y-m-d H:i:s'),
+            ],
+            ['id' => $record['id']]
+          )->execute();
+
+          echo "[!] MedicationRequest M, MedicationDispense ikut M: {$identifier}\n";
+
+          continue;
+        }
+
+        // Pastikan MedicationRequest sudah berhasil dikirim.
+        if (
+          $medicationRequest['send_status'] !== 'S' ||
           empty($medicationRequest['medicationrequest_idIHS'])
         ) {
           echo "[-] MedicationRequest belum berhasil dikirim: {$identifier}\n";
-
-          // Tetap P agar bisa diproses kembali setelah request sukses.
           continue;
         }
 
