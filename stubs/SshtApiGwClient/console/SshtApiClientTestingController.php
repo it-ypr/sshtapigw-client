@@ -2070,4 +2070,84 @@ class SshtApiClientTestingController extends Controller
       }
     }
   }
+
+  /**
+   * php yii ssht-api-client-testing/test-single-patch-reference-eoc $encounter_idIHS, $eoc_idIHS
+   *
+   * patch encounter untuk add reference episodeOfCare id ke encounter fhir
+   * case ANC
+   *
+   */
+  public static function actionTestSinglePatchReferenceEoc(
+    string $encounter_idIHS,
+    string $eoc_idIHS,
+  ) {
+
+    $dbLocal = Yii::$app->sshtAPIdb;
+
+    $cekEncounter = SshtApiBase::request(
+      SshtApiUrl::ENCOUNTER_GET,
+      [
+        "query" => ["id" => $encounter_idIHS]
+      ]
+    );
+
+    $resEnc = json_decode(
+      (string) $cekEncounter->getBody(),
+      true
+    );
+
+    print_r($resEnc);
+
+    if (
+      isset($resEnc['status']) &&
+      $resEnc['status'] == 'true' &&
+      !isset($resEnc['episodeOfCare']) &&
+      !empty($resEnc['episodeOfCare'])
+    ) {
+
+      print_r("error sudah ada EOC..");
+    }
+
+    $payload = [
+      "id" => $encounter_idIHS,
+      "op" => "add",
+      "schema" => "episodeOfCare/0/reference",
+      "value" => "EpisodeOfCare/" . $eoc_idIHS,
+    ];
+
+    // try {
+
+    $resEoc = SshtApiBase::request(
+      SshtApiUrl::ENCOUNTER_UPDATE,
+      [
+        "json" => $payload
+      ]
+    );
+
+    $res = json_decode(
+      (string) $resEoc->getBody(),
+      true
+    );
+
+    print_r($res);
+
+    if (
+      isset($res['status']) &&
+      $res['status'] == 'true'
+    ) {
+      $dataApi = $res['data'] ?? [];
+
+      $eocidIHS = $dataApi['encounter_idIHS'] ?? null;
+      $now = date('Y-m-d H:i:s');
+
+
+      print_r("[+] Sukses patch " . "encounter_idIHS: {$eocidIHS}\n");
+      print_r("[+] reference add " . "episodeOfCare: {$payload['value']}\n");
+    } else {
+      print_r(
+        "[-] Error patch: " . "Encounter: {$payload['id']}\n"
+      );
+    }
+  }
 }
