@@ -379,8 +379,8 @@ class SshtApiUrl
    * {
    *   "encounter_idIHS": "string (required|uuid) - ID IHS encounter",
    *   "category": "string (required|MedicationTypeRules) - tipe medication [(food, medication, environment or biologic)]",
-   *   "code": "string (required) - code allergy dari snomed-ct",
-   *   "display": "string (required) - display allergy dari snomed-ct"
+   *   "code": "string (required) - code allergy dari snomed-ct(food, environment, biologic) or kfa (medication)",
+   *   "display": "string (required) - display allergy dari snomed-ct(food, environment, biologic) or kfa (medication)"
    * }
    */
   public const ALLERGY_CREATE = ["POST", "ssht/allergy/create"];
