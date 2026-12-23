@@ -1070,7 +1070,7 @@ class SshtApiUrl
    *    "practitionername": "string|max:100 (required) - practitionername [example: dr.praowo]",
    * }
    */
-  public const SSRME_CHL = ["POST", "api/v1/ssht/misc/ssrme/chl"];
+  public const SSRME_CHL = ["POST", "ssht/misc/ssrme/chl"];
 
   /**
    * APIs MISC for SSRME (satu sehat rme shl - akses)
@@ -1085,7 +1085,7 @@ class SshtApiUrl
    *    "practitionername": "string|max:100 (required) - practitionername [example: dr.praowo]",
    * }
    */
-  public const SSRME_SHL = ["POST", "api/v1/ssht/misc/ssrme/shl"];
+  public const SSRME_SHL = ["POST", "ssht/misc/ssrme/shl"];
 
   // MISC - KFA
 
