@@ -132,7 +132,25 @@ class SshtApiUrl
    */
   public const ENCOUNTER_CREATE = ['POST', 'ssht/encounter/create'];
 
-  // public const ENCOUNTER_UPDATE = "ssht/encounter/update-patch";
+
+  /**
+   * Update/Patch Encounter.
+   *
+   * Updat/Patch Encounter..
+   *
+   * Method: POST
+   * URL: api/v1/ssht/encounter/update-patch?
+   * Body JSON:
+   * {
+   *    "id": "string (required) - ID IHS encounter pasien",
+   *    "op": "string (required) - patch opperation",
+   *    "schema": "string (required) - path json key",
+   *    "value": "string (required) - value of json key",
+   * }
+   *
+   */
+  public const ENCOUNTER_UPDATE = ["POST", "ssht/encounter/update-patch"];
+
   // public const ENCOUNTER_UPDATE_INPROGRESS = "ssht/encounter/inprogres-update";
 
   /**
